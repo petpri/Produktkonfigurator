@@ -1,9 +1,15 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django import forms
 from django.core.paginator import Paginator
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseForbidden
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponseForbidden
+from decimal import Decimal, InvalidOperation
+
+def to_decimal(val):
+    try:
+        return Decimal(val.replace(",", "."))
+    except (InvalidOperation, AttributeError):
+        return None
 
 from .models import (
     CustomerRequest,
@@ -19,6 +25,9 @@ from .models import (
     ProductionRowType,
     ProductionRow,
     DerivedOptionRule,
+    RequestMessage,
+    ChangeLog,
+    ParameterDefinition
  
 )
 
@@ -38,67 +47,150 @@ from .services.configurator_engine import (
 
 from .services.permission_service import get_permissions
 
-def apply_derived_rules(selected_ids):
+# ---------------------------------------------------------
+# 🔒 EDIT LOCK GUARD (ZENTRAL)
+# ---------------------------------------------------------
+
+
+def enforce_edit_lock(obj, user, permissions):
     """
-    Ergänzt automatisch Optionen basierend auf DerivedOptionRule
-    inkl. Debug Output
+    Zentrale Sperrlogik für ALLE Write-Operationen
     """
 
-    print("\n===== DERIVED RULES START =====")
+    # 🔥 Global Permission
+    if not permissions.get("can_edit", False):
+        return HttpResponseForbidden("Keine Bearbeitungsrechte")
+
+    # 🔥 Status Lock (harte Sperre)
+    if obj.status and obj.status.is_edit_locked:
+        return HttpResponseForbidden("Status ist gesperrt")
+
+    return None
+# ---------------------------------------------------------
+# ENDE 🔒 EDIT LOCK GUARD (ZENTRAL)
+# ---------------------------------------------------------
+
+
+def apply_derived_rules(selected_ids):
 
     selected_ids = set(selected_ids)
-    print("selected_ids BEFORE:", selected_ids)
 
-    # 🔥 Lade alle benötigten Daten effizient
-    rules = DerivedOptionRule.objects.prefetch_related(
-        "required_options",
-        "target_option__level"
+    rules = list(
+        DerivedOptionRule.objects.prefetch_related(
+            "required_options",
+            "target_option__level"
+        )
     )
 
-    # 👉 Mapping: option_id → level_id (einmalig laden!)
-    option_levels = dict(
-        ConfigOption.objects.filter(id__in=selected_ids)
-        .values_list("id", "level_id")
-    )
+    for iteration in range(10):  # 🔥 Sicherheitslimit
 
-    for rule in rules:
+        print(f"\n--- RULE ITERATION {iteration} ---")
 
-        required_ids = set(rule.required_options.values_list("id", flat=True))
+        before = selected_ids.copy()
 
-        print("\nRule:", rule)
-        print("required_ids:", required_ids)
+        option_levels = dict(
+            ConfigOption.objects.filter(id__in=selected_ids)
+            .values_list("id", "level_id")
+        )
 
-        # 👉 Regelprüfung
-        if required_ids.issubset(selected_ids):
+        level_targets = {}  # 🔥 Konflikt-Tracking
 
-            print("✅ TRIGGERED")
+        for rule in rules:
+
+            required_ids = set(rule.required_options.values_list("id", flat=True))
+
+            if not required_ids.issubset(selected_ids):
+                continue
 
             target = rule.target_option
             level_id = target.level_id
 
-            print("→ set target:", target.id, "| level:", level_id)
+            print(f"Rule TRIGGERED: {rule} → {target.id}")
 
-            # 🔥 LEVEL-OVERRIDE
+            # 🔥 KONFLIKT CHECK
+            if level_id in level_targets:
+                print(
+                    f"⚠️ KONFLIKT: Level {level_id} wird überschrieben "
+                    f"{level_targets[level_id]} → {target.id}"
+                )
+
+            level_targets[level_id] = target.id
+
+        # 🔥 APPLY PHASE (nach Sammlung!)
+        for level_id, target_id in level_targets.items():
+
+            # alte Optionen dieses Levels entfernen
             selected_ids = {
                 oid for oid in selected_ids
                 if option_levels.get(oid) != level_id
             }
 
-            # 👉 Ziel setzen
-            selected_ids.add(target.id)
+            selected_ids.add(target_id)
 
-            # 👉 Mapping aktualisieren (wichtig für weitere Regeln!)
-            option_levels[target.id] = level_id
+        # 🔥 STOP CONDITION
+        if selected_ids == before:
+            print("✔ STABLE STATE REACHED")
+            break
 
-            print("selected_ids AFTER APPLY:", selected_ids)
-
-        else:
-            print("❌ NOT TRIGGERED")
+    else:
+        print("💣 WARNING: Max iterations reached (possible rule loop)")
 
     print("FINAL selected_ids:", selected_ids)
-    print("===== DERIVED RULES END =====\n")
 
     return selected_ids
+
+# -----------------rebuild ---------------------------------
+def rebuild_state(selected_by_level, changed_level):
+
+    try:
+        changed_level = int(changed_level) if changed_level else None
+    except:
+        changed_level = None
+
+    levels = ConfigLevel.objects.all().order_by("order")
+
+    new_selected_by_level = {}
+    selected_ids = set()
+
+    for level in levels:
+
+        level_id = level.id
+        selected_id = selected_by_level.get(level_id)
+
+        # 🔹 Basis-Level (immer erlaubt)
+        if level.order == 1:
+            allowed_ids = set(
+                ConfigOption.objects.filter(level=level, active=True)
+                .values_list("id", flat=True)
+            )
+        else:
+            allowed_ids, _ = get_allowed_options(list(selected_ids), level)
+
+        # 🔥 ENTSCHEIDUNG
+        if selected_id and selected_id in allowed_ids:
+            new_selected_by_level[level_id] = selected_id
+            selected_ids.add(selected_id)
+        else:
+            # 👉 wird nur gelöscht wenn UNGÜLTIG
+            continue
+
+    # 🔥 Regeln am Ende anwenden
+    selected_ids = apply_derived_rules(selected_ids)
+
+    # 🔥 Sync zurück auf Levels
+    option_levels = dict(
+        ConfigOption.objects.filter(id__in=selected_ids)
+        .values_list("id", "level_id")
+    )
+
+    final_selected_by_level = {}
+    for oid in selected_ids:
+        lvl = option_levels.get(oid)
+        if lvl:
+            final_selected_by_level[lvl] = oid
+
+    return final_selected_by_level, selected_ids
+
 
 # ---------------------------------------------------------
 # HELPER
@@ -258,11 +350,27 @@ def request_status_update(request, pk):
 
     new_status = get_object_or_404(RequestStatus, id=new_status_id)
 
-    if not can_transition(req, request.user, new_status):
-        return HttpResponseForbidden("Nicht erlaubt")
+    allowed, reasons = can_transition(req, request.user, new_status, return_reasons=True)
+
+    if not allowed:
+        return HttpResponse(
+            " | ".join(reasons),
+            status=400
+        )
+
+    old_status = req.status.name if req.status else None
 
     req.status = new_status
     req.save()
+
+    from utils.changelog import log_change
+    log_change(
+        req,
+        request.user,
+        "status",
+        old_status,
+        new_status.name
+    )
 
     # 🔥 WICHTIG: Stepper neu rendern
     stepper = build_stepper(req, request.user)
@@ -313,7 +421,7 @@ def request_create(request):
             # -----------------------------
             # 2. Optionen speichern
             # -----------------------------
-            save_config_selections(obj, selected_by_level, "customer")
+            save_config_selections(obj, selected_by_level, "customer", request.user)
 
             # -----------------------------
             # 3. Parameter bestimmen
@@ -360,19 +468,19 @@ def request_create(request):
 
                 if param.field_type == "number":
                     try:
-                        data["value_number"] = float(value.replace(",", "."))
+                        data["value_number"] = to_decimal(value)
                     except:
                         continue
 
                     if tol_plus:
                         try:
-                            data["tol_plus"] = float(tol_plus.replace(",", "."))
+                            data["tol_plus"] = to_decimal(tol_plus)
                         except:
                             pass
 
                     if tol_minus:
                         try:
-                            data["tol_minus"] = float(tol_minus.replace(",", "."))
+                            data["tol_minus"] = to_decimal(tol_minus)
                         except:
                             pass
 
@@ -410,12 +518,11 @@ def load_child_options(request):
 
     request_id = request.GET.get("request_id")
 
-    # 🔥 FIX: leere Werte rausfiltern
     if not request_id or not request_id.isdigit():
         request_id = None
 
     # -------------------------------------------------
-    # 1. STATE: REQUEST (HTMX hat Vorrang!)
+    # 1. STATE: REQUEST (INPUT STATE)
     # -------------------------------------------------
     selected_by_level = {}
     changed_level = request.GET.get("changed_level")
@@ -430,14 +537,11 @@ def load_child_options(request):
             value = values[-1] if values else None
 
             if str(level_id) == str(changed_level):
-                # 👉 User hat aktiv geändert
                 if value == "" or value is None:
                     selected_by_level[level_id] = None
                 elif str(value).isdigit():
                     selected_by_level[level_id] = int(value)
-
             else:
-                # 👉 bestehender Zustand
                 if str(value).isdigit():
                     selected_by_level[level_id] = int(value)
 
@@ -445,13 +549,13 @@ def load_child_options(request):
             continue
 
     # -------------------------------------------------
-    # 2. INITIAL LOAD → DB verwenden
+    # 2. INITIAL LOAD → DB
     # -------------------------------------------------
     is_initial_load = not any(
         key.startswith("selected_option_") for key in request.GET.keys()
     )
 
-    if is_initial_load and request_id and request_id.isdigit():
+    if is_initial_load and request_id:
 
         selections = RequestConfigSelection.objects.filter(
             request_id=request_id
@@ -462,76 +566,51 @@ def load_child_options(request):
         for sel in selections:
             lvl = sel.option.level_id
 
-            # Technician überschreibt Customer
             if sel.source == "technician":
                 selected_by_level[lvl] = sel.option_id
             elif lvl not in selected_by_level:
                 selected_by_level[lvl] = sel.option_id
 
     # -------------------------------------------------
-    # 3. LEVELS (CHAIN) – NEU STRUKTURIERT
+    # 3. RESET + REBUILD 🔥 (KERNFIX)
     # -------------------------------------------------
+    selected_by_level, selected_ids = rebuild_state(
+        selected_by_level,
+        changed_level
+    )
 
+    # -------------------------------------------------
+    # 4. LEVELS / CONFIG CHAIN
+    # -------------------------------------------------
     levels = ConfigLevel.objects.all().order_by("order")
 
-    # -------------------------------------------------
-    # 3.1 USER STATE → selected_ids aufbauen
-    # -------------------------------------------------
-    selected_ids = set()
-
-    for level in levels:
-        selected_id = selected_by_level.get(level.id)
-        if selected_id:
-            selected_ids.add(selected_id)
-
-    # -------------------------------------------------
-    # 3.2 DERIVED RULES 🔥 (JETZT RICHTIG PLATZIERT)
-    # -------------------------------------------------
-    selected_ids = apply_derived_rules(selected_ids)
-
-    # 👉 UI STATE SYNC
-    for opt in ConfigOption.objects.filter(id__in=selected_ids):
-        selected_by_level[opt.level_id] = opt.id
-
-
-    # -------------------------------------------------
-    # 3.3 CONFIG CHAIN AUFBAUEN (MIT FINAL STATE)
-    # -------------------------------------------------
     config_chain = []
+    valid_ids = set()
 
     for level in levels:
 
-        required_ids = list(selected_ids)
+        required_ids = list(valid_ids)
 
-        # -------------------------------------------------
-        # ALLOWED OPTIONS
-        # -------------------------------------------------
         if level.order == 1:
-            options = ConfigOption.objects.filter(level=level, active=True)
+            allowed_ids = set(
+                ConfigOption.objects.filter(level=level, active=True)
+                .values_list("id", flat=True)
+            )
         else:
             allowed_ids, _ = get_allowed_options(required_ids, level)
-            options = ConfigOption.objects.filter(id__in=allowed_ids)
 
         selected_id = selected_by_level.get(level.id)
 
-        print(f"\nLEVEL {level.id}")
-        print("selected_id:", selected_id)
-        print("selected_ids:", selected_ids)
+        if selected_id and selected_id in allowed_ids:
+            valid_ids.add(selected_id)
+        else:
+            selected_id = None
 
-        # -------------------------------------------------
-        # UI STATE
-        # -------------------------------------------------
+        options = ConfigOption.objects.filter(id__in=allowed_ids)
+
         selected_option = None
-
         if selected_id:
-            selected_option = next(
-                (opt for opt in options if opt.id == selected_id),
-                None
-            )
-
-            # 👉 falls nicht erlaubt → trotzdem anzeigen
-            if selected_option is None:
-                selected_option = ConfigOption.objects.filter(id=selected_id).first()
+            selected_option = options.filter(id=selected_id).first()
 
         config_chain.append({
             "level": level,
@@ -539,9 +618,11 @@ def load_child_options(request):
             "selected": selected_option
         })
 
+    # 👉 FINAL VALID STATE
+    selected_ids = valid_ids
 
     # -------------------------------------------------
-    # 4. PARAMETER
+    # 5. PARAMETER
     # -------------------------------------------------
     selected_options = ConfigOption.objects.filter(id__in=selected_ids)
     parameters = get_visible_parameters(selected_options)
@@ -549,14 +630,19 @@ def load_child_options(request):
     param_state = {}
 
     # -------------------------------------------------
-    # 4.1 HTMX STATE
+    # 5.1 HTMX STATE
     # -------------------------------------------------
     for param in parameters:
         pid = param.id
 
         if param.field_type == "multiselect":
+
             values = request.GET.getlist(f"param_{pid}")
             values = [v for v in values if str(v).isdigit()]
+
+            if not values:
+                values = None
+
         else:
             values = request.GET.get(f"param_{pid}", "")
 
@@ -567,11 +653,13 @@ def load_child_options(request):
         }
 
     # -------------------------------------------------
-    # 4.2 DB FALLBACK
+    # 5.2 DB FALLBACK
     # -------------------------------------------------
-    if request_id and request_id.isdigit():
+    if request_id:
 
-        params = RequestParameter.objects.filter(request_id=request_id)
+        params = RequestParameter.objects.filter(
+            request_id=request_id
+        ).prefetch_related("options")
 
         by_param = {}
 
@@ -594,7 +682,14 @@ def load_child_options(request):
                 continue
 
             current_value = param_state.get(pid, {}).get("value")
-            if current_value not in [None, "", []]:
+
+            is_empty = (
+                current_value is None or
+                current_value == "" or
+                (isinstance(current_value, list) and len(current_value) == 0)
+            )
+
+            if not is_empty:
                 continue
 
             if param.field_type == "multiselect":
@@ -614,21 +709,7 @@ def load_child_options(request):
             param_state[pid]["tol_minus"] = final.tol_minus or ""
 
     # -------------------------------------------------
-    # 🔥 CLEANUP: Parameter löschen wenn Level nicht aktiv
-    # -------------------------------------------------
-    active_level_ids = {opt.level_id for opt in selected_options}
-
-    RequestParameter.objects.filter(
-        request_id=request_id
-    ).exclude(
-        parameter__level_id__in=active_level_ids
-    ).delete()
-
-
-
-
-    # -------------------------------------------------
-    # 5. CLEAN STATE
+    # 6. CLEAN STATE
     # -------------------------------------------------
     visible_ids = {p.id for p in parameters}
 
@@ -638,9 +719,28 @@ def load_child_options(request):
         if pid in visible_ids
     }
 
+    permissions = get_permissions(
+        CustomerRequest.objects.get(id=request_id),
+        request.user
+    ) if request_id else {"can_edit": True}
+
+    is_locked = not permissions["can_edit"]
+
     # -------------------------------------------------
-    # 6. RENDER
+    # 7. RENDER
     # -------------------------------------------------
+    # 🔥 LOCK LOGIK (NEU)
+
+    if request_id:
+        obj = CustomerRequest.objects.get(id=request_id)
+        permissions = get_permissions(obj, request.user)
+
+        is_locked = not permissions["can_edit"] or (
+            obj.status and obj.status.is_edit_locked
+        )
+    else:
+        is_locked = False
+
     return render(
         request,
         "configurator/partials/config_chain.html",
@@ -649,30 +749,31 @@ def load_child_options(request):
             "parameters": parameters,
             "param_state": param_state,
             "all_levels": levels,
+            "is_locked": is_locked,   # 🔥 DAS FEHLT BEI DIR
         }
     )
 # ---------------------------------------------------------
 # UPDATE
 # ---------------------------------------------------------
+# ---------------------------------------------------------
+# UPDATE (FINAL – LOCK KORREKT)
+# ---------------------------------------------------------
 @login_required
 def request_update(request, pk):
-    print("POST KEYS:", list(request.POST.keys()))
+
     obj = get_object_or_404(CustomerRequest, pk=pk)
 
     permissions = get_permissions(obj, request.user)
     can_edit = permissions["can_edit"]
 
     stepper = build_stepper(obj, request.user)
-    print("STEPPER:", stepper)
     selected_ids = get_effective_selected_ids(obj)
 
     if request.method == "POST":
-        print("---- POST DEBUG ----")
-        for k, v in request.POST.items():
-            print(k, "=", v)
-        print("--------------------")
-        if not can_edit:
-            return redirect("request_review", pk=obj.pk)
+
+        # 🔒 LOCK NUR HIER!
+        if not can_edit or (obj.status and obj.status.is_edit_locked):
+            return HttpResponseForbidden("Keine Bearbeitungsrechte")
 
         form = CustomerRequestForm(request.POST, instance=obj)
         selected_by_level = get_selected_by_level(request.POST)
@@ -681,34 +782,22 @@ def request_update(request, pk):
 
             form.save()
 
-            # -------------------------------------------------
-            # CONFIG SELECTIONS SPEICHERN
-            # -------------------------------------------------
-            save_config_selections(obj, selected_by_level, "customer")
+            save_config_selections(obj, selected_by_level, "customer", request.user)
 
-            # -------------------------------------------------
-            # PARAMETER BASIS AUS DB (STABIL)
-            # -------------------------------------------------
             selected_ids = get_effective_selected_ids(obj)
             selected_options = ConfigOption.objects.filter(id__in=selected_ids)
             parameters = get_visible_parameters(selected_options)
 
-            # -------------------------------------------------
-            # ALTE PARAMETER LÖSCHEN
-            # -------------------------------------------------
-            RequestParameter.objects.filter(
-                request=obj,
-                source="customer"
-            ).delete()
-
-            # -------------------------------------------------
-            # NEUE PARAMETER SPEICHERN
-            # -------------------------------------------------
             for param in parameters:
 
                 pid = param.id
 
-                # MULTISELECT
+                existing = RequestParameter.objects.filter(
+                    request=obj,
+                    parameter=param,
+                    source="customer"
+                ).first()
+
                 if param.field_type == "multiselect":
 
                     values = request.POST.getlist(f"param_{pid}")
@@ -717,54 +806,44 @@ def request_update(request, pk):
                     if not values:
                         continue
 
-                    rp = RequestParameter.objects.create(
-                        request=obj,
-                        parameter=param,
-                        source="customer"
-                    )
-                    rp.options.set(values)
+                    if not existing:
+                        existing = RequestParameter.objects.create(
+                            request=obj,
+                            parameter=param,
+                            source="customer"
+                        )
+
+                    existing.options.set(values)
                     continue
 
-                # STANDARD
                 value = (request.POST.get(f"param_{pid}") or "").strip()
                 tol_plus = (request.POST.get(f"param_tol_plus_{pid}") or "").strip()
                 tol_minus = (request.POST.get(f"param_tol_minus_{pid}") or "").strip()
 
-                if not value and not tol_plus and not tol_minus:
+                if not existing and value == "" and tol_plus == "" and tol_minus == "":
                     continue
 
-                data = {
-                    "request": obj,
-                    "parameter": param,
-                    "source": "customer"
-                }
+                if not existing:
+                    existing = RequestParameter.objects.create(
+                        request=obj,
+                        parameter=param,
+                        source="customer"
+                    )
 
                 if param.field_type == "number":
-                    try:
-                        data["value_number"] = float(value.replace(",", "."))
-                    except:
-                        continue
 
-                    if tol_plus:
-                        try:
-                            data["tol_plus"] = float(tol_plus.replace(",", "."))
-                        except:
-                            pass
-
-                    if tol_minus:
-                        try:
-                            data["tol_minus"] = float(tol_minus.replace(",", "."))
-                        except:
-                            pass
+                    existing.value_number = to_decimal(value) if value else None
+                    existing.tol_plus = to_decimal(tol_plus) if tol_plus else None
+                    existing.tol_minus = to_decimal(tol_minus) if tol_minus else None
 
                 elif param.field_type == "text":
-                    data["value_text"] = value
+                    existing.value_text = value
 
                 elif param.field_type == "select":
                     if value:
-                        data["option_id"] = value
+                        existing.option_id = value
 
-                RequestParameter.objects.create(**data)
+                existing.save(user=request.user)
 
             return redirect("request_list")
 
@@ -782,9 +861,12 @@ def request_update(request, pk):
             "can_edit": can_edit,
             "stepper": stepper,
             "permissions": permissions,
+            "is_locked": not can_edit or (obj.status and obj.status.is_edit_locked),
         }
     )
-
+# ----------------------------------------------
+# ---- REQUEST OPEN -----------------------------
+#----------------------------------------------
 @login_required
 def request_open(request, pk):
 
@@ -806,9 +888,13 @@ def request_open(request, pk):
 
     return HttpResponse(status=403)
 
-# -----------------------------
-# request_technican_update
-# -----------------------------
+
+# ---------------------------------------------------------
+# TECHNICIAN UPDATE (LOCKED VERSION)
+# ---------------------------------------------------------
+# ---------------------------------------------------------
+# TECHNICIAN UPDATE (FINAL – LOCK KORREKT)
+# ---------------------------------------------------------
 @login_required
 def request_technician_update(request, pk):
 
@@ -817,115 +903,77 @@ def request_technician_update(request, pk):
     permissions = get_permissions(obj, request.user)
     can_edit = permissions["can_edit"]
 
-    if not can_edit:
-        return redirect("request_review", pk=obj.pk)
-
     stepper = build_stepper(obj, request.user)
-    print("STEPPER:", stepper)
     selected_ids = get_effective_selected_ids(obj)
 
     if request.method == "POST":
-        print("\n==== DEBUG START ====")
 
-        print("POST selected_by_level:", get_selected_by_level(request.POST))
-
-        db_before = list(RequestConfigSelection.objects.filter(request=obj).values_list("level_id", "option_id", "source"))
-        print("DB BEFORE:", db_before)
-
-        save_config_selections(obj, get_selected_by_level(request.POST), "technician")
-
-        db_after = list(RequestConfigSelection.objects.filter(request=obj).values_list("level_id", "option_id", "source"))
-        print("DB AFTER:", db_after)
-
-        print("==== DEBUG END ====\n")
+        # 🔒 LOCK NUR HIER!
+        if not can_edit or (obj.status and obj.status.is_edit_locked):
+            return HttpResponseForbidden("Keine Bearbeitungsrechte")
 
         selected_by_level = get_selected_by_level(request.POST)
 
-        save_config_selections(obj, selected_by_level, "technician")
+        save_config_selections(obj, selected_by_level, "technician", request.user)
 
         selected_options, parameters = get_effective_selected_options_and_parameters(selected_by_level)
 
-        RequestParameter.objects.filter(
-            request=obj,
-            source="technician"
-        ).delete()
+        for param in parameters:
 
-        valid_param_ids = {p.id for p in parameters}
+            pid = param.id
 
-        for key in request.POST.keys():
-
-            if not key.startswith("param_"):
-                continue
-
-            try:
-                pid = int(key.split("_")[-1])
-            except:
-                continue
-
-            if pid not in valid_param_ids:
-                continue
-
-            param = next((p for p in parameters if p.id == pid), None)
-            if not param:
-                continue
+            tech_param = RequestParameter.objects.filter(
+                request=obj,
+                parameter=param,
+                source="technician"
+            ).first()
 
             if param.field_type == "multiselect":
 
-                values = request.POST.getlist(f"param_{param.id}")
+                values = request.POST.getlist(f"param_{pid}")
                 values = [int(v) for v in values if str(v).isdigit()]
 
                 if not values:
                     continue
 
-                rp = RequestParameter.objects.create(
+                if not tech_param:
+                    tech_param = RequestParameter.objects.create(
+                        request=obj,
+                        parameter=param,
+                        source="technician"
+                    )
+
+                tech_param.options.set(values)
+                continue
+
+            value = (request.POST.get(f"param_{pid}") or "").strip()
+            tol_plus = (request.POST.get(f"param_tol_plus_{pid}") or "").strip()
+            tol_minus = (request.POST.get(f"param_tol_minus_{pid}") or "").strip()
+
+            if not tech_param and value == "" and tol_plus == "" and tol_minus == "":
+                continue
+
+            if not tech_param:
+                tech_param = RequestParameter.objects.create(
                     request=obj,
                     parameter=param,
                     source="technician"
                 )
-                rp.options.set(values)
-                continue
-
-            value = (request.POST.get(f"param_{param.id}") or "").strip()
-            tol_plus = (request.POST.get(f"param_tol_plus_{param.id}") or "").strip()
-            tol_minus = (request.POST.get(f"param_tol_minus_{param.id}") or "").strip()
-
-            if not value and not tol_plus and not tol_minus:
-                continue
-
-            data = {
-                "request": obj,
-                "parameter": param,
-                "source": "technician"
-            }
 
             if param.field_type == "number":
 
-                if value:
-                    try:
-                        data["value_number"] = float(value.replace(",", "."))
-                    except:
-                        continue
-
-                if tol_plus:
-                    try:
-                        data["tol_plus"] = float(tol_plus.replace(",", "."))
-                    except:
-                        pass
-
-                if tol_minus:
-                    try:
-                        data["tol_minus"] = float(tol_minus.replace(",", "."))
-                    except:
-                        pass
+                tech_param.value_number = to_decimal(value) if value else None
+                tech_param.tol_plus = to_decimal(tol_plus) if tol_plus else None
+                tech_param.tol_minus = to_decimal(tol_minus) if tol_minus else None
 
             elif param.field_type == "text":
-                data["value_text"] = value
+                tech_param.value_text = value
 
             elif param.field_type == "select":
                 if value:
-                    data["option_id"] = value
+                    tech_param.option_id = value
 
-            RequestParameter.objects.create(**data)
+            tech_param.save(user=request.user)
 
         return redirect("request_review", pk=pk)
 
@@ -940,14 +988,18 @@ def request_technician_update(request, pk):
             "can_edit": can_edit,
             "stepper": stepper,
             "permissions": permissions,
+            "is_locked": not can_edit or (obj.status and obj.status.is_edit_locked),
         }
-    )
-
-
+    )# ------------------------------------------------
+# ------------- Ende Request_technician_update----
+################################################
 @login_required
 def request_status_dropdown(request, pk):
 
     obj = get_object_or_404(CustomerRequest, pk=pk)
+
+    # 🔥 Stepper nicht vergessen (war vorher ein Bug!)
+    stepper = build_stepper(obj, request.user)
 
     transitions = RequestStatusTransition.objects.filter(
         from_status=obj.status
@@ -955,15 +1007,43 @@ def request_status_dropdown(request, pk):
 
     allowed_statuses = [obj.status]
 
-    for t in transitions:
-        if can_transition(obj, request.user, t.to_status):
-            allowed_statuses.append(t.to_status)
+    # 🔥 OPTIONAL: für Debug / spätere UI-Anzeige
+    blocked_statuses = []
 
-    return render(request, "configurator/partials/status_dropdown.html", {
-        "request": obj,
-        "allowed_statuses": allowed_statuses,
-        "stepper": stepper,
-    })
+    for t in transitions:
+
+        allowed, reasons = can_transition(
+            obj,
+            request.user,
+            t.to_status,
+            return_reasons=True
+        )
+
+        if allowed:
+            allowed_statuses.append(t.to_status)
+        else:
+            # 👉 merken warum blockiert (für späteres UI)
+            blocked_statuses.append({
+                "status": t.to_status,
+                "reasons": reasons
+            })
+
+            # 🔍 Debug (kannst du später rausnehmen)
+            print(
+                f"BLOCKED: {t.to_status} → {' | '.join(reasons)}"
+            )
+
+    return render(
+        request,
+        "configurator/partials/status_dropdown.html",
+        {
+            "request": obj,
+            "allowed_statuses": allowed_statuses,
+            "blocked_statuses": blocked_statuses,  # 🔥 optional fürs UI
+            "stepper": stepper,
+        }
+    )
+# ---------request_review ------------------
 
 @login_required
 def request_review(request, pk):
@@ -974,7 +1054,7 @@ def request_review(request, pk):
     can_edit = permissions["can_edit"]
 
     stepper = build_stepper(obj, request.user)
-    print("STEPPER:", stepper)
+
     levels = ConfigLevel.objects.all().order_by("order")
 
     rows = []
@@ -1007,7 +1087,7 @@ def request_review(request, pk):
             status = "customer_only"
         else:
             status = "empty"
-
+        
         rows.append({
             "level": level,
             "customer": cust.option if cust else None,
@@ -1016,10 +1096,14 @@ def request_review(request, pk):
             "status": status
         })
 
-    # 🔹 bestehend
+    # -------------------------------------------------
+    # 🔹 PARAMETER
+    # -------------------------------------------------
     parameter_rows = get_parameter_values_for_request(obj)
 
-    # 🔥 NEU: Produktionsdaten laden
+    # -------------------------------------------------
+    # 🔥 PRODUKTION
+    # -------------------------------------------------
     production_rows = ProductionRow.objects.filter(
         request=obj
     ).prefetch_related(
@@ -1027,12 +1111,46 @@ def request_review(request, pk):
         "row_type__fields"
     ).order_by("order", "id")
 
-    # 🔥 WERTE VORBEREITEN (KEY = field_id)
     for row in production_rows:
         row.value_map = {
             v.field_id: v for v in row.values.all()
         }
+
+    # -------------------------------------------------
+    # 🔥 NEU: MESSAGES (FIX!)
+    # -------------------------------------------------
+    messages = obj.messages.select_related("user").order_by("created_at")
+    logs = ChangeLog.objects.filter(request=obj)
+
+    # Mapping vorbereiten
+    level_map = {
+        f"config_level_{lvl.id}": lvl.name
+        for lvl in ConfigLevel.objects.all()
+    }
+
+    param_map = {
+        f"param_{p.id}": p.name
+        for p in ParameterDefinition.objects.all()
+    }
+
+    # Anzeige vorbereiten
+    for log in logs:
+
+        # 2. Parameter
+        if log.field in param_map:
+            log.display_field = param_map[log.field]
+            continue
+
+        # 3. Config-Level
+        if log.field in level_map:
+            log.display_field = level_map[log.field]
+            continue
+
+        # 4. Fallback
+        log.display_field = log.field
+    # -------------------------------------------------
     # 🔥 RENDER
+    # -------------------------------------------------
     return render(
         request,
         "configurator/request_review.html",
@@ -1043,33 +1161,83 @@ def request_review(request, pk):
             "can_edit": can_edit,
             "stepper": stepper,
             "permissions": permissions,
-
-            # 🔥 NEU
             "production_rows": production_rows,
+
+            # 🔥 DAS IST DER WICHTIGE FIX
+            "messages": messages,
+            "logs": logs,
         }
     )
 
+# ----------add message -------------------------
+@login_required
+def add_message(request, pk):
+    print("ADD MESSAGE CALLED")
+    obj = get_object_or_404(CustomerRequest, pk=pk)
 
-def save_config_selections(request_obj, selected_by_level, source):
+    text = (request.POST.get("text") or "").strip()
+
+    if text:
+        msg = RequestMessage.objects.create(
+            request=obj,
+            user=request.user,
+            text=text
+        )
+
+        # 🔥 NUR DIE NEUE MESSAGE RENDERN (HTMX)
+        return render(request, "configurator/partials/message_item.html", {
+            "msg": msg
+        })
+
+    return HttpResponse("")
+
+def save_config_selections(request_obj, selected_by_level, source, user):
 
     for level_id, option_id in selected_by_level.items():
 
-        # 🔥 KOMPLETT LÖSCHEN (customer + technician!)
-        if option_id is None:
-            RequestConfigSelection.objects.filter(
-                request=request_obj,
-                level_id=level_id
-            ).delete()
-            continue
-
-        # 🔥 NEU SETZEN
-        RequestConfigSelection.objects.update_or_create(
+        existing = RequestConfigSelection.objects.filter(
             request=request_obj,
             level_id=level_id,
-            source=source,
-            defaults={"option_id": option_id}
-        )
+            source=source
+        ).first()
 
+        # -----------------------------------
+        # DELETE
+        # -----------------------------------
+        if not option_id:
+            if existing:
+                old = existing.option_id
+                existing.delete()
+
+                from utils.changelog import log_change
+                log_change(existing, user, f"config_level_{level_id}", old, None)
+            continue
+
+        # -----------------------------------
+        # CREATE
+        # -----------------------------------
+        if not existing:
+            obj = RequestConfigSelection.objects.create(
+                request=request_obj,
+                level_id=level_id,
+                source=source,
+                option_id=option_id
+            )
+
+            from utils.changelog import log_change
+            log_change(obj, user, f"config_level_{level_id}", None, option_id)
+            continue
+
+        # -----------------------------------
+        # UPDATE
+        # -----------------------------------
+        if existing.option_id != option_id:
+            old = existing.option_id
+            existing.option_id = option_id
+            existing.save()
+
+            from utils.changelog import log_change
+            log_change(existing, user, f"config_level_{level_id}", old, option_id)
         
 def get_effective_selected_options_and_parameters(selected_by_level):
 
@@ -1114,14 +1282,24 @@ def delete_file(request, file_id):
 
     return redirect("request_review", pk=request_id)
 
+# ---------------------------------------------------------
+# SAVE WORKFLOW (LOCKED VERSION)
+# ---------------------------------------------------------
 @login_required
 def save_workflow(request, pk):
 
     obj = get_object_or_404(CustomerRequest, pk=pk)
 
+    permissions = get_permissions(obj, request.user)
+    can_edit = permissions["can_edit"]
+
+    # 🔒 HARD LOCK
+    if not can_edit or (obj.status and obj.status.is_edit_locked):
+        return HttpResponseForbidden("Keine Bearbeitungsrechte")
+
     for field in WorkflowField.objects.all():
 
-        # 👉 NUR TECHNIKER DARF
+        # 👉 nur Techniker darf grundsätzlich
         if not request.user.groups.filter(name="Techniker").exists():
             continue
 
@@ -1191,16 +1369,23 @@ def add_production_row(request, pk, type_code):
     return render(request, "configurator/partials/production_row_table.html", {
         "row": row
     })
-
+# ----------------------------------------
+# ----------- SAVE PRODUCTION
+# -----------------------------------------
+# ---------------------------------------------------------
+# SAVE PRODUCTION (LOCKED VERSION)
+# ---------------------------------------------------------
 @login_required
 def save_production(request, pk):
 
     obj = get_object_or_404(CustomerRequest, pk=pk)
 
-    if not request.user.groups.filter(name="Techniker").exists():
-        return HttpResponse(status=403)
+    permissions = get_permissions(obj, request.user)
+    can_edit = permissions["can_edit"]
 
-    print("POST DATA:", request.POST)
+    # 🔒 HARD LOCK
+    if not can_edit or (obj.status and obj.status.is_edit_locked):
+        return HttpResponseForbidden("Keine Bearbeitungsrechte")
 
     from .models import ProductionRow, ProductionFieldDefinition, ProductionFieldValue
 
@@ -1222,12 +1407,10 @@ def save_production(request, pk):
         if value == "":
             continue
 
-        # 👉 WICHTIG: Row MUSS existieren
         row = ProductionRow.objects.filter(id=row_id, request=obj).first()
         field = ProductionFieldDefinition.objects.filter(id=field_id).first()
 
         if not row or not field:
-            print("SKIP:", row_id, field_id)
             continue
 
         data = {
@@ -1237,7 +1420,7 @@ def save_production(request, pk):
 
         if field.field_type == "number":
             try:
-                data["value_number"] = float(value.replace(",", "."))
+                data["value_number"] = to_decimal(value)
             except:
                 continue
 

@@ -5,30 +5,21 @@
 <!-- FIXED HEADER + STEPPER -->
 <div class="sticky-top bg-white z-3 pb-2">
 
-<!-- ========================= -->
-<!-- HEADER -->
-<!-- ========================= -->
+    <!-- HEADER -->
     <div class="card shadow-sm mb-2">
         <div class="card-body">
-
             <div class="row align-items-center g-2">
 
-                <!-- LINKS -->
                 <div class="col-lg-8 col-md-12">
-
                     <h4 class="mb-1">
                         Anfrage #{{ request_obj.id }}
                     </h4>
-
                     <div class="text-muted small">
                         {{ request_obj.customer_name }} • {{ request_obj.customer_project }}
                     </div>
-
                 </div>
 
-                <!-- RECHTS -->
                 <div class="col-lg-4 col-md-12 text-lg-end">
-
                     <div class="d-flex gap-2 justify-content-lg-end flex-wrap">
 
                         {% if can_edit %}
@@ -42,17 +33,13 @@
                         </a>
 
                     </div>
-
                 </div>
 
             </div>
-
         </div>
     </div>
 
-    <!-- ========================= -->
     <!-- STEPPER -->
-    <!-- ========================= -->
     <div id="status-container" class="mb-2">
         {% include "configurator/partials/stepper.html" %}
     </div>
@@ -63,9 +50,8 @@
     </div>
     {% endif %}
 </div>
-<!-- ========================= -->
+
 <!-- MAIN -->
-<!-- ========================= -->
 <div class="row g-3">
 
     <!-- KUNDE -->
@@ -77,7 +63,15 @@
                 {% for row in rows %}
                 <div class="form-line status-{{ row.status }}">
                     <div class="form-label-left">{{ row.level.name }}</div>
-                    <div>{{ row.customer.name|default:"–" }}</div>
+                    <div>
+                        {{ row.customer.name|default:"–" }}
+
+                        {% if row.status == "changed" %}
+                            → {{ row.technician.name|default:"–" }}
+                        {% elif row.status == "added" %}
+                            → {{ row.technician.name }}
+                        {% endif %}
+                    </div>
                 </div>
                 {% endfor %}
 
@@ -106,11 +100,60 @@
                             </div>
 
                             <div>
-                                {% if row.customer %}
-                                    {{ row.customer.value_number|default:row.customer.value_text }}
+
+                                {% if row.customer_value is not None %}
+
+                                    {# ------------------------- #}
+                                    {# MULTISELECT #}
+                                    {# ------------------------- #}
+                                    {% if row.parameter.field_type == "multiselect" %}
+
+                                        {% if row.customer_value %}
+                                            {% for v in row.customer_value %}
+                                                {{ v }}{% if not forloop.last %}, {% endif %}
+                                            {% endfor %}
+                                        {% else %}
+                                            –
+                                        {% endif %}
+
+                                    {# ------------------------- #}
+                                    {# STANDARD + TOLERANZEN #}
+                                    {# ------------------------- #}
+                                    {% else %}
+
+                                        {% if row.customer_value %}
+                                            {{ row.customer_value }}
+                                        {% else %}
+                                            –
+                                        {% endif %}
+
+                                        {% if row.status == "changed" %}
+                                            → {{ row.technician_value }}
+                                        {% elif row.status == "added" %}
+                                            → {{ row.technician_value }}
+                                        {% endif %}
+
+                                        {% if row.parameter.field_type == "multiselect" and row.customer_value %}
+                                            {% for v in row.customer_value %}
+                                                {{ v }}{% if not forloop.last %}, {% endif %}
+                                            {% endfor %}
+                                        {% endif %}
+
+                                        {% if row.parameter.has_tolerance %}
+                                            {% if row.customer_tol_plus or row.customer_tol_minus %}
+                                                <span class="text-muted small">
+                                                    (+{{ row.customer_tol_plus|default:"0" }}
+                                                    / {{ row.customer_tol_minus|default:"0" }})
+                                                </span>
+                                            {% endif %}
+                                        {% endif %}
+
+                                    {% endif %}
+
                                 {% else %}
                                     –
                                 {% endif %}
+
                             </div>
                         </div>
                         {% endfor %}
@@ -138,8 +181,9 @@
             <div class="card-body">
 
                 <form id="tech-form"
-                      method="post"
-                      action="{% url 'request_technician_update' request_obj.id %}">
+                    method="post"
+                    action="{% url 'request_technician_update' request_obj.id %}"
+                    class="{% if not can_edit %}locked-form{% endif %}">
 
                     {% csrf_token %}
                     <input type="hidden" name="request_id" value="{{ request_obj.id }}">
@@ -160,27 +204,71 @@
 
 </div>
 
-<!-- ========================= -->
+
+<!--  MESSAGE  -->
+<div class="card mt-3">
+    <div class="card-header">
+        Kommunikation
+    </div>
+
+    <!-- 🔥 MESSAGE LIST -->
+    <div id="message-list" 
+        style="
+            max-height: 250px;
+            overflow-y: auto;
+            font-size: 0.85rem;
+            background: #fafafa;
+        ">
+
+        {% for msg in messages %}
+            {% include "configurator/partials/message_item.html" %}
+        {% endfor %}
+
+    </div>
+
+    <!-- 🔥 HIER KOMMT DEIN FORM HIN -->
+    <div class="card-footer">
+
+        <form  
+            hx-post="{% url 'add_message' request_obj.id %}"
+            hx-target="#message-list"
+            hx-swap="beforeend"
+            hx-on::after-request="this.reset()"
+        >
+            {% csrf_token %}
+
+            <textarea 
+                name="text"
+                class="form-control form-control-sm mb-1"
+                rows="1"
+                placeholder="Nachricht..."
+                style="resize: none;"
+            ></textarea>
+
+            <button type="submit" class="btn btn-primary btn-sm py-0 px-2">
+                ➤
+            </button>
+
+        </form>
+
+    </div>
+</div>
+
 <!-- PRODUKTION -->
-<!-- ========================= -->
 <div class="card shadow-sm mt-4">
 
-    <!-- HEADER -->
     <div class="card-header d-flex justify-content-between align-items-center">
-
         <span>🏭 Produktion</span>
 
         {% if request.user.groups.all.0.name == "Techniker" %}
         <div class="d-flex gap-2">
 
-            <!-- ✅ SPEICHERN -->
             <button type="submit"
                     form="production-form"
                     class="btn btn-success btn-sm">
                 Produktion speichern
             </button>
 
-            <!-- ADD -->
             <button type="button"
                 class="btn btn-sm btn-outline-primary"
                 hx-post="{% url 'add_production_row' request_obj.id 'component' %}"
@@ -199,20 +287,16 @@
 
         </div>
         {% endif %}
-
     </div>
 
-    <!-- BODY -->
     <div class="card-body">
 
-        <!-- ✅ WICHTIG: ID gesetzt -->
         <form id="production-form"
               method="post"
               action="{% url 'save_production' request_obj.id %}">
             {% csrf_token %}
 
             <div class="table-responsive">
-
                 <table class="table table-sm table-bordered align-middle">
 
                     <thead class="table-light">
@@ -228,7 +312,6 @@
                     </thead>
 
                     <tbody id="production-body">
-
                         {% for row in production_rows %}
                             {% include "configurator/partials/production_row_table.html" with row=row %}
                         {% empty %}
@@ -238,28 +321,22 @@
                                 </td>
                             </tr>
                         {% endfor %}
-
                     </tbody>
 
                 </table>
-
             </div>
 
         </form>
 
     </div>
-
 </div>
 
-<!-- ========================= -->
 <!-- ANHÄNGE -->
-<!-- ========================= -->
 <div class="card shadow-sm mt-4">
     <div class="card-header">📎 Anhänge</div>
 
     <div class="card-body">
 
-        <!-- Upload -->
         <form method="post"
               enctype="multipart/form-data"
               action="{% url 'upload_file' request_obj.id %}"
@@ -286,7 +363,6 @@
             </div>
         </form>
 
-        <!-- Liste -->
         <table class="table table-sm table-bordered">
             <thead>
                 <tr>
@@ -322,5 +398,32 @@
 
     </div>
 </div>
+<h3>Änderungen</h3>
 
+<table class="table table-sm">
+    <thead>
+        <tr>
+            <th>Zeit</th>
+            <th>Benutzer</th>
+            <th>Feld</th>
+            <th>Alt</th>
+            <th>Neu</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for log in logs %}
+        <tr>
+            <td>{{ log.created_at|date:"d.m.Y H:i" }}</td>
+            <td>{{ log.user }}</td>
+            <td>{{ log.display_field }}</td>
+            <td>{{ log.old_value }}</td>
+            <td>{{ log.new_value }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="5">Keine Änderungen vorhanden</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
 {% endblock %}

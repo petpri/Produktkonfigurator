@@ -52,4 +52,6 @@ urlpatterns = [
         views.save_production,
         name="save_production"
     ),
+
+    path("request/<int:pk>/add-message/", views.add_message, name="add_message"),
 ]

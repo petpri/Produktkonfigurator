@@ -71,7 +71,10 @@ body {
     height: 26px;
 }
 
-
+.locked-form {
+    pointer-events: none;
+    opacity: 0.6;
+}
 /* ===============================
    INPUT STYLE
    =============================== */
@@ -558,3 +561,52 @@ textarea,
     font-family: inherit;
 }
 
+.log-box {
+    background: #f8f9fa;
+    border: 1px solid #ddd;
+    border-left: 4px solid #6c757d;
+    border-radius: 6px;
+    padding: 10px;
+    font-size: 0.85rem;
+}
+
+.log-header {
+    font-weight: 600;
+    font-size: 0.9rem;
+    margin-bottom: 6px;
+    color: #555;
+}
+
+.log-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.log-table th {
+    text-align: left;
+    font-size: 0.75rem;
+    color: #777;
+    padding-bottom: 4px;
+}
+
+.log-table td {
+    padding: 3px 4px;
+    vertical-align: middle;
+}
+
+.log-row {
+    border-top: 1px solid #eee;
+}
+
+.log-row:hover {
+    background: #f1f1f1;
+}
+
+.old {
+    color: #999;
+}
+
+.new {
+    font-weight: 600;
+    color: #000;
+}

@@ -18,13 +18,16 @@
                 name="selected_option_{{ item.level.id }}"
                 data-level="{{ item.level.id }}"
                 class="form-select"
+                {% if is_locked %}disabled{% endif %}
 
+                {% if not is_locked %}
                 hx-get="{% url 'load_options' %}"
                 hx-target="#config-dynamic"
                 hx-trigger="change"
                 hx-swap="innerHTML"
                 hx-include="closest form"
                 hx-vals='js:{changed_level: event.target.dataset.level}'
+                {% endif %}
             >
 
                 <option value="">Bitte wählen</option>
@@ -86,33 +89,37 @@
                     <!-- ===================== -->
                     {% if parameter.field_type == "text" or parameter.field_type == "number" %}
 
-                        <div class="form-inline-group">
+                        {% if parameter.has_tolerance %}
+                            <div class="form-inline-group">
+                        {% endif %}
 
                             <input type="text"
                                    name="param_{{ parameter.id }}"
                                    value="{{ s.value|default:'' }}"
                                    class="form-control form-control-sm"
-                                   style="width: 80px;">
+                                   style="width: 80px;"
+                                   {% if is_locked %}readonly{% endif %}>
 
-                            {% if parameter.has_tolerance %}
+                        {% if parameter.has_tolerance %}
 
-                                <input type="text"
-                                       name="param_tol_plus_{{ parameter.id }}"
-                                       value="{{ s.tol_plus|default:'' }}"
-                                       class="form-control form-control-sm"
-                                       placeholder="+"
-                                       style="width: 55px;">
+                            <input type="text"
+                                   name="param_tol_plus_{{ parameter.id }}"
+                                   value="{{ s.tol_plus|default:'' }}"
+                                   class="form-control form-control-sm"
+                                   placeholder="+"
+                                   style="width: 55px;"
+                                   {% if is_locked %}readonly{% endif %}>
 
-                                <input type="text"
-                                       name="param_tol_minus_{{ parameter.id }}"
-                                       value="{{ s.tol_minus|default:'' }}"
-                                       class="form-control form-control-sm"
-                                       placeholder="-"
-                                       style="width: 55px;">
+                            <input type="text"
+                                   name="param_tol_minus_{{ parameter.id }}"
+                                   value="{{ s.tol_minus|default:'' }}"
+                                   class="form-control form-control-sm"
+                                   placeholder="-"
+                                   style="width: 55px;"
+                                   {% if is_locked %}readonly{% endif %}>
 
-                            {% endif %}
-
-                        </div>
+                            </div>
+                        {% endif %}
 
                     <!-- ===================== -->
                     <!-- SELECT -->
@@ -120,7 +127,8 @@
                     {% elif parameter.field_type == "select" %}
 
                         <select name="param_{{ parameter.id }}"
-                                class="form-select form-select-sm">
+                                class="form-select form-select-sm"
+                                {% if is_locked %}disabled{% endif %}>
 
                             <option value="">Bitte wählen</option>
 
@@ -136,29 +144,31 @@
                         </select>
 
                     <!-- ===================== -->
-                    <!-- MULTISELECT (NEU SCHÖN) -->
+                    <!-- MULTISELECT -->
                     <!-- ===================== -->
                     {% elif parameter.field_type == "multiselect" %}
 
                         <div class="multi-wrapper">
 
                             {% for opt in parameter.options.all %}
-
                             <label class="multi-option">
 
                                 <input type="checkbox"
                                        name="param_{{ parameter.id }}"
                                        value="{{ opt.id }}"
+                                       {% if is_locked %}disabled{% endif %}
 
                                        {% if s.value and opt.id|stringformat:"s" in s.value %}
                                            checked
                                        {% endif %}
 
-                                       hx-get="{% url 'load_options' %}"
-                                       hx-target="#config-dynamic"
-                                       hx-trigger="change"
-                                       hx-swap="innerHTML"
-                                       hx-include="closest form"
+                                       {% if not is_locked %}
+                                           hx-get="{% url 'load_options' %}"
+                                           hx-target="#config-dynamic"
+                                           hx-trigger="change"
+                                           hx-swap="innerHTML"
+                                           hx-include="closest form"
+                                       {% endif %}
                                 >
 
                                 <span class="multi-chip">
@@ -166,7 +176,6 @@
                                 </span>
 
                             </label>
-
                             {% endfor %}
 
                         </div>
@@ -187,19 +196,3 @@
     {% endif %}
 
 </div>
-
-
-{% if debug_log %}
-<div class="card mt-3">
-    <div class="card-header bg-dark text-white">
-        Debug – Optionenlogik
-    </div>
-    <div class="card-body">
-        <ul class="mb-0">
-            {% for line in debug_log %}
-                <li style="font-size: 0.85rem;">{{ line }}</li>
-            {% endfor %}
-        </ul>
-    </div>
-</div>
-{% endif %}

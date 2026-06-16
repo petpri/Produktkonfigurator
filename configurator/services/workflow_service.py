@@ -61,36 +61,40 @@ def build_stepper(request_obj, user):
 
     return stepper
 
-def can_transition(request, user, to_status):
-    """
-    Prüft, ob ein Benutzer den Status wechseln darf
-    """
+def can_transition(req, user, target_status, return_reasons=False):
 
-    if not request.status:
-        return False
+    reasons = []
 
     transition = RequestStatusTransition.objects.filter(
-        from_status=request.status,
-        to_status=to_status
+        from_status=req.status,
+        to_status=target_status
     ).first()
 
     if not transition:
-        return False
-
-    if request.status and request.status.is_edit_locked:
-        return False
+        reasons.append("Transition nicht definiert")
 
     # 🔐 Rollen prüfen
-    if transition.allowed_roles.exists():
-        if not user.groups.filter(id__in=transition.allowed_roles.all()).exists():
-            return False
+    if transition and transition.allowed_roles.exists():
+        if not user.groups.filter(id__in=transition.allowed_roles.values_list("id", flat=True)).exists():
+            reasons.append("Rolle nicht erlaubt")
 
-    # 📋 Pflichtparameter prüfen
-    if transition.require_all_parameters:
-        if not request.has_all_required_parameters():
-            return False
+    # 📦 Parameter prüfen
+    if transition and transition.require_all_parameters:
+        from .configurator_engine import get_parameter_values_for_request
 
-    return True
+        params = get_parameter_values_for_request(req)
+
+        missing = [p for p in params if not p.get("value")]
+
+        if missing:
+            reasons.append(f"{len(missing)} Parameter fehlen")
+
+    allowed = len(reasons) == 0
+
+    if return_reasons:
+        return allowed, reasons
+
+    return allowed
 
 
 

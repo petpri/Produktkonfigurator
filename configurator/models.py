@@ -3,6 +3,7 @@ from django.utils import timezone
 from django.contrib.auth.models import Group, User
 import os
 from django.utils.timezone import now
+from utils.changelog import log_change
 
 # =========================================================
 # 01 Kundenanfrage
@@ -209,7 +210,8 @@ class ConfigLevel(models.Model):
         "Configurator",
         on_delete=models.CASCADE,
         related_name="levels",
-        null=True
+        null=True,
+        
     )
 
     name = models.CharField(max_length=100)
@@ -560,6 +562,55 @@ class RequestParameter(models.Model):
         default="customer"
     )
 
+    # 👇 DAS HIER EINFÜGEN
+    def save(self, *args, user=None, **kwargs):
+
+        old = None
+
+        if self.pk:
+            old_obj = RequestParameter.objects.get(pk=self.pk)
+
+            old = {
+                "value": old_obj.get_value_for_log(),
+                "tol_plus": old_obj.tol_plus,
+                "tol_minus": old_obj.tol_minus,
+            }
+
+        super().save(*args, **kwargs)
+
+        new = {
+            "value": self.get_value_for_log(),
+            "tol_plus": self.tol_plus,
+            "tol_minus": self.tol_minus,
+        }
+
+
+        # VALUE
+        log_change(self, user, f"param_{self.parameter_id}", old["value"] if old else None, new["value"])
+
+        # TOL +
+        log_change(self, user, f"param_{self.parameter_id}_tol_plus",
+                old["tol_plus"] if old else None, new["tol_plus"])
+
+        # TOL -
+        log_change(self, user, f"param_{self.parameter_id}_tol_minus",
+                old["tol_minus"] if old else None, new["tol_minus"])
+
+    def get_value_for_log(self):
+        if self.parameter.field_type == "number":
+            return self.value_number
+
+        elif self.parameter.field_type == "text":
+            return self.value_text
+
+        elif self.parameter.field_type == "select":
+            return self.option_id
+
+        elif self.parameter.field_type == "multiselect":
+            return list(self.options.values_list("id", flat=True))
+
+        return None
+    
     class Meta:
         verbose_name = "08-Parameterdaten"
         verbose_name_plural = "08-Parameterdaten"
@@ -964,3 +1015,39 @@ class StatusPermission(models.Model):
 
     def __str__(self):
         return f"{self.status} - {self.group}"
+
+class RequestMessage(models.Model):
+    request = models.ForeignKey(
+        CustomerRequest,
+        on_delete=models.CASCADE,
+        related_name="messages"
+    )
+    user = models.ForeignKey(
+        "auth.User",
+        on_delete=models.CASCADE
+    )
+    text = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.user} - {self.created_at:%d.%m.%Y %H:%M}"
+
+# ------------------------------------
+# CHANGE LOG 
+# ------------------------------------
+class ChangeLog(models.Model):
+    request = models.ForeignKey("CustomerRequest", on_delete=models.CASCADE)
+    user = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True)
+
+    model = models.CharField(max_length=100)
+    object_id = models.IntegerField()
+
+    field = models.CharField(max_length=100)
+
+    old_value = models.TextField(null=True, blank=True)
+    new_value = models.TextField(null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]

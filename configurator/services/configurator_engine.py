@@ -233,45 +233,12 @@ def get_visible_parameters(selected_options):
 # ---------------------------------------------------------
 
 def get_parameter_values_for_request(obj):
-    """
-    Liefert alle Parameter inkl. Customer + Technician Werte
-    """
 
-    # -------------------------------------------------
-    # 1. Selections sammeln
-    # -------------------------------------------------
-    selected_ids = set()
+    from configurator.models import RequestParameter
 
-    selections = RequestConfigSelection.objects.filter(
+    params = RequestParameter.objects.filter(
         request=obj
-    ).select_related("option")
-
-    by_level = {}
-
-    for sel in selections:
-        lvl = sel.option.level_id
-
-        if lvl not in by_level:
-            by_level[lvl] = {"customer": None, "technician": None}
-
-        by_level[lvl][sel.source] = sel.option_id
-
-    for lvl, data in by_level.items():
-        selected = data["technician"] or data["customer"]
-        if selected:
-            selected_ids.add(selected)
-
-    selected_options = ConfigOption.objects.filter(id__in=selected_ids)
-
-    # -------------------------------------------------
-    # 2. Sichtbare Parameter
-    # -------------------------------------------------
-    parameters = get_visible_parameters(selected_options)
-
-    # -------------------------------------------------
-    # 3. Parameterwerte laden
-    # -------------------------------------------------
-    params = RequestParameter.objects.filter(request=obj)
+    ).select_related("parameter", "option").prefetch_related("options")
 
     by_param = {}
 
@@ -283,59 +250,76 @@ def get_parameter_values_for_request(obj):
 
         by_param[pid][p.source] = p
 
-    # -------------------------------------------------
-    # 4. Rows bauen
-    # -------------------------------------------------
-    rows = []
+    def format_value(param, p):
+        if not p:
+            return None
 
-    for param in parameters:
+        # MULTISELECT → Namen
+        if param.field_type == "multiselect":
+            return [opt.name for opt in p.options.all()]
 
-        data = by_param.get(param.id, {})
+        # SELECT → Name
+        if param.field_type == "select":
+            return p.option.name if p.option else None
 
-        customer = data.get("customer")
-        technician = data.get("technician")
+        # NUMBER → inkl. Toleranz
+        if param.field_type == "number":
+            if p.value_number is None:
+                return None
 
-        final = technician or customer
+            val = f"{p.value_number:.2f}"
 
-        if customer and technician:
+            if param.has_tolerance:
+                plus = f"{p.tol_plus:.2f}" if p.tol_plus is not None else "0"
+                minus = f"{p.tol_minus:.2f}" if p.tol_minus is not None else "0"
+                return f"{val} (+{plus} / {minus})"
 
-            if param.field_type == "multiselect":
-                cust_ids = set(customer.options.values_list("id", flat=True))
-                tech_ids = set(technician.options.values_list("id", flat=True))
-                status = "same" if cust_ids == tech_ids else "changed"
+            return val
 
-            elif param.field_type == "select":
-                status = "same" if customer.option_id == technician.option_id else "changed"
+        # TEXT
+        if param.field_type == "text":
+            return p.value_text
 
-            elif param.field_type == "number":
-                same_value = customer.value_number == technician.value_number
-                same_tol = (
-                    customer.tol_plus == technician.tol_plus and
-                    customer.tol_minus == technician.tol_minus
-                )
-                status = "same" if (same_value and same_tol) else "changed"
+        return None
 
-            elif param.field_type == "text":
-                status = "same" if customer.value_text == technician.value_text else "changed"
+    result = []
 
-            else:
-                status = "changed"
+    for pid, data in by_param.items():
 
-        elif technician:
-            status = "added"
+        cust = data["customer"]
+        tech = data["technician"]
 
-        elif customer:
-            status = "customer_only"
+        param = cust.parameter if cust else tech.parameter
 
-        else:
+        c_val = format_value(param, cust)
+        t_val = format_value(param, tech)
+
+        # 🔥 STATUS LOGIK FINAL
+        if not c_val and not t_val:
             status = "empty"
+        elif not c_val and t_val:
+            status = "added"
+        elif c_val and not t_val:
+            status = "removed"
+        elif c_val != t_val:
+            status = "changed"
+        else:
+            status = "same"
 
-        rows.append({
+        result.append({
             "parameter": param,
-            "customer": customer,
-            "technician": technician,
-            "final": final,
-            "status": status,
+            "customer_value": c_val,
+            "technician_value": t_val,
+            "status": status
         })
 
-    return rows
+    # nach result.append(...)
+
+    result.sort(key=lambda x: (
+        x["parameter"].level.order if x["parameter"].level else 0,
+        x["parameter"].id
+    ))
+
+    return result
+
+  

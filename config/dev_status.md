@@ -1,207 +1,104 @@
 # 🧩 DEV STATUS – Produktkonfigurator
 
-## 📅 Stand: 19.04.2026 (Abends)
+## 📅 Stand: 30.04.2026
 
 ---
 
-## ✅ SYSTEMSTATUS: STABIL – UI IM UMBAU (KONTROLLIERT)
+# ✅ SYSTEMSTATUS: STABIL (FOCUS: UI & FORMAT)
 
-Das System ist weiterhin stabil.
-Heute lag der Fokus auf:
+Das System ist aktuell:
 
-👉 **UI-Struktur der Request-Detail-Seite (Review / Technik / Produktion)**
+✔ funktional stabil  
+✔ Logging funktioniert  
+✔ Konfiguration deterministisch  
+✔ Parameter-System korrekt  
+✔ Vergleich Kunde ↔ Techniker stabil
 
----
-
-# 🔷 1. REQUEST REVIEW SEITE
-
-## ✔ Funktional
-
-- Kunde-Daten werden korrekt angezeigt
-- Technik-Konfiguration funktioniert (HTMX)
-- Parameter werden geladen
-- Speicherung funktioniert
-- Stepper stabil
+👉 Keine strukturellen Bugs
 
 ---
 
-## ❗ Aktuelles Problem
+# 🔧 LOGGING
 
-👉 **Technik-Parameter werden nicht immer angezeigt**
+## Zustand
 
-### Ursache
+- Logs werden korrekt geschrieben
+- Anzeige als Tabelle implementiert
+- Mapping:
+  - param_X → Parametername ✔
+  - config_level_X → Levelname ✔
 
-- `row.technician` ist oft leer (noch nicht gespeichert)
-- UI zeigt nur gespeicherte Werte
-- aktueller Form-State (`param_state`) wird nicht berücksichtigt
+## Bewertung
 
----
-
-## ✔ Geplanter Fix
-
-👉 Anzeige-Reihenfolge:
-
-1. `param_state` (aktueller Input)
-2. `row.technician` (gespeichert)
-3. Fallback: `–`
+✔ funktional  
+⚠️ Darstellung noch technisch / roh  
+⚠️ UI zu groß / zu dominant
 
 ---
 
-## ⚠️ Wichtig
+# 🔧 UI / LAYOUT
 
-👉 **Kein Umbau der Seite notwendig**
+## Zustand
 
-- Layout bleibt wie es ist
-- Cards bleiben bestehen
-- HTMX bleibt unverändert
+Aktuell:
 
-👉 Fix ist rein **Render-Logik**
+- Tabellen zu groß (Produktion + Logging)
+- Parameter als Cards → zu viel Platz
+- Schrift zu groß
+- Abstände zu großzügig
+- UI wirkt „aufgeblasen“
 
----
+## Probleme
 
-# 🔷 2. UI / LAYOUT
-
-## ✔ Positiv
-
-- Grundlayout funktioniert gut
-- Sticky Header + Stepper sinnvoll
-- Kunde / Technik Split ist logisch
-- Produktion als Tabelle funktioniert
+❌ wenig Information pro Screen  
+❌ unnötiges Scrollen  
+❌ wirkt nicht wie „Arbeitsoberfläche“
 
 ---
 
-## ❗ Offene UI-Themen
+# 🎯 NÄCHSTER FOKUS: KOMPAKTES UI
 
-- Card-in-Card Struktur unsauber
-- Parameter-Darstellung zu verschachtelt
-- Vergleich Kunde vs Technik noch nicht optimal
+## Ziel
 
----
-
-## 🚀 Geplante UI-Schritte (kontrolliert!)
-
-1. **Technik-Datenanzeige fixen (PRIO 1)**
-2. Danach:
-   - Card-Struktur vereinfachen
-   - Parameter nebeneinander darstellen (Vergleich)
-
-3. Optional:
-   - Diff-Highlight (Änderungen sichtbar machen)
+👉 Mehr Information auf weniger Platz  
+👉 Fokus auf Lesbarkeit + Effizienz  
+👉 „Tool“ statt „Marketing-Layout“
 
 ---
 
-# 🔷 3. PRODUKTION
+# 🧱 KONKRETE MASSNAHMEN
 
-## ✔ Funktioniert
+## 1. Tabellen kompakter machen
 
-- Tabelle umgesetzt
-- Dynamische Rows via HTMX
-- Speicherung stabil
-- Buttons im Header sinnvoll platziert
+Betroffen:
 
----
-
-## ❗ Offen
-
-- Delete-Funktion fehlt
-- UX kann verbessert werden (Spacing / Lesbarkeit)
-
----
-
-# 🔷 4. DATEI-UPLOAD
-
-## ✔ Voll funktionsfähig
-
-- Upload
-- Anzeige
-- Löschung (userbezogen)
-
----
-
-# 🔷 5. KONFIGURATOR (CORE)
-
-## ✔ Stabil
-
-- Regel-Engine funktioniert
-- Level-Auswahl via HTMX stabil
-- Parameter werden korrekt geladen
-
----
-
-## ❗ Achtung
-
-👉 `config_chain.html` darf aktuell **nicht verändert werden**
-
-→ zentrale Logik für HTMX
-
----
-
-# 🔷 6. WICHTIGE ERKENNTNIS HEUTE
-
-👉 Das Problem war **kein UI-Problem**, sondern:
-
-> ❗ **Datenanzeige vs. gespeicherter Zustand**
-
----
-
-👉 Lehre:
-
-- Erst Datenfluss klären
-- Dann UI umbauen
-- Nicht beides gleichzeitig
-
----
-
-# 🔷 7. AKTUELLER STAND
-
-## 🟢 Stabil
-
-- Workflow
-- Speicherung
-- HTMX
+- Logging
 - Produktion
-- Upload
+
+### Maßnahmen:
+
+- kleinere Schrift (`0.8rem`)
+- weniger Padding
+- Zeilenhöhe reduzieren
 
 ---
 
-## 🟡 In Arbeit
+## 2. Parameter-UI umbauen
 
-- Technik-Parameter Anzeige
-- UI-Struktur Review-Seite
+Aktuell:
 
----
+❌ Card-Layout (zu groß)
 
-## 🔴 Noch offen
+Ziel:
 
-- Vergleich Kunde vs Technik (visuell)
-- Card-in-Card Auflösung
-- Diff-Highlight
-- Produktion Delete
+👉 **Tabellen- oder Listenlayout**
 
----
+### Beispiel:
 
-# 🚀 NÄCHSTER SCHRITT (klar definiert)
+Statt:
 
-👉 **Technik-Parameter korrekt anzeigen (param_state einbauen)**
+[ Card ]
+Durchmesser
+Input
 
-→ minimaler Eingriff
-→ kein Risiko
-→ Grundlage für alles weitere
-
----
-
-# 🧠 FAZIT
-
-Das System ist:
-
-✔ stabil
-✔ funktional
-✔ flexibel
-
-👉 Der Fokus verschiebt sich jetzt von
-**„Backend + Logik“ → „UI + Benutzerführung“**
-
----
-
-👉 Wichtig:
-Nicht überoptimieren – Schritt für Schritt.
+→
