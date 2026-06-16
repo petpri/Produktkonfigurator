@@ -1,0 +1,121 @@
+{% load custom_tags %}
+
+<tr>
+
+    <!-- ART -->
+    <td class="align-middle">
+        {{ row.row_type.name }}
+    </td>
+
+    <!-- TYP -->
+    <td>
+        {% for field in row.row_type.fields.all %}
+            {% if field.name == "Typ" %}
+                {% with val=row.value_map|get_item:field.id %}
+                <select name="prod_{{ row.id }}_{{ field.id }}"
+                        class="form-select form-select-sm">
+
+                    <option value="">-- wählen --</option>
+
+                    {% for opt in field.options %}
+                        <option value="{{ opt }}"
+                            {% if val and val.value_text == opt %}selected{% endif %}>
+                            {{ opt }}
+                        </option>
+                    {% endfor %}
+
+                </select>
+                {% endwith %}
+            {% endif %}
+        {% endfor %}
+    </td>
+
+    <!-- KATEGORIE -->
+    <td>
+        {% for field in row.row_type.fields.all %}
+            {% if field.name == "Kategorie" %}
+                {% with val=row.value_map|get_item:field.id %}
+                <select name="prod_{{ row.id }}_{{ field.id }}"
+                        class="form-select form-select-sm">
+
+                    <option value="">-- wählen --</option>
+
+                    {% for opt in field.options %}
+                        <option value="{{ opt }}"
+                            {% if val and val.value_text == opt %}selected{% endif %}>
+                            {{ opt }}
+                        </option>
+                    {% endfor %}
+
+                </select>
+                {% endwith %}
+            {% endif %}
+        {% endfor %}
+    </td>
+
+    <!-- DATUM -->
+    <td>
+        {% for field in row.row_type.fields.all %}
+            {% if field.name == "Datum" %}
+                {% with val=row.value_map|get_item:field.id %}
+                <input type="date"
+                       name="prod_{{ row.id }}_{{ field.id }}"
+                       value="{{ val.value_date|date:'Y-m-d' }}"
+                       class="form-control form-control-sm">
+                {% endwith %}
+            {% endif %}
+        {% endfor %}
+    </td>
+
+    <!-- MENGE -->
+    <td>
+        {% for field in row.row_type.fields.all %}
+            {% if field.name == "Menge" %}
+                {% with val=row.value_map|get_item:field.id %}
+                <input type="text"
+                       name="prod_{{ row.id }}_{{ field.id }}"
+                       value="{{ val.value_number }}"
+                       class="form-control form-control-sm">
+                {% endwith %}
+            {% endif %}
+        {% endfor %}
+    </td>
+
+    <!-- STATUS -->
+    <td>
+        {% for field in row.row_type.fields.all %}
+            {% if field.name == "Status" %}
+                {% with val=row.value_map|get_item:field.id %}
+                <select name="prod_{{ row.id }}_{{ field.id }}"
+                        class="form-select form-select-sm">
+
+                    <option value="">-- wählen --</option>
+
+                    {% for opt in field.options %}
+                        <option value="{{ opt }}"
+                            {% if val and val.value_text == opt %}selected{% endif %}>
+                            {{ opt }}
+                        </option>
+                    {% endfor %}
+
+                </select>
+                {% endwith %}
+            {% endif %}
+        {% endfor %}
+    </td>
+
+    <!-- INFO -->
+    <td>
+        {% for field in row.row_type.fields.all %}
+            {% if field.name == "Infotext" %}
+                {% with val=row.value_map|get_item:field.id %}
+                <input type="text"
+                       name="prod_{{ row.id }}_{{ field.id }}"
+                       value="{{ val.value_text }}"
+                       class="form-control form-control-sm">
+                {% endwith %}
+            {% endif %}
+        {% endfor %}
+    </td>
+
+</tr>

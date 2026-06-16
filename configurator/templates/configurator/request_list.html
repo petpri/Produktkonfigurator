@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block content %}
+<form style="display:none;">
+    {% csrf_token %}
+</form>
+
+<div class="card shadow-sm">
+
+<div class="card-header bg-light text-black">
+    Produktanfragen
+</div>
+
+<div class="card-body">
+
+    <!-- Filter -->
+
+    <div class="row mb-3">
+
+        <div class="col-md-4">
+
+            <select
+                name="status"
+                class="form-select form-select-sm"
+
+                hx-get="{% url 'request_list' %}"
+                hx-trigger="change"
+                hx-target="#request-table"
+                hx-include="[name='customer'],[name='project'],[name='status']"
+            >
+
+            <option value="">Alle Status</option>
+
+            {% for s in statuses %}
+            <option value="{{ s.id }}" {% if status == s.id|stringformat:"s" %}selected{% endif %}>
+                {{ s.name }}
+            </option>
+            {% endfor %}
+
+            </select>
+
+        </div>
+
+        <div class="col-md-4">
+
+            <input
+                type="text"
+                name="customer"
+                value="{{ customer }}"
+                class="form-control form-control-sm"
+                placeholder="Kunde enthält..."
+
+                hx-get="{% url 'request_list' %}"
+                hx-trigger="keyup changed delay:400ms"
+                hx-target="#request-table"
+                hx-include="[name='customer'],[name='project'],[name='status']"
+            >
+
+        </div>
+
+        <div class="col-md-4">
+
+            <input
+                type="text"
+                name="project"
+                value="{{ project }}"
+                class="form-control form-control-sm"
+                placeholder="Projekt enthält..."
+
+                hx-get="{% url 'request_list' %}"
+                hx-trigger="keyup changed delay:400ms"
+                hx-target="#request-table"
+                hx-include="[name='customer'],[name='project'],[name='status']"
+            >
+
+        </div>
+
+        
+
+    </div>
+
+
+    <!-- Tabelle Container -->
+
+    <div id="request-table">
+
+        {% include "configurator/partials/request_table.html" %}
+
+    </div>
+
+</div>
+
+</div>
+
+{% endblock %}

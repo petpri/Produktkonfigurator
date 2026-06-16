@@ -1,0 +1,205 @@
+{% load configurator_tags %}
+
+<div id="config-dynamic">
+
+    <!-- ========================= -->
+    <!-- LEVELS -->
+    <!-- ========================= -->
+    <div id="config-levels">
+
+        {% for item in config_chain %}
+        <div class="form-line">
+
+            <div class="form-label-left">
+                {{ item.level.name }}
+            </div>
+
+            <select
+                name="selected_option_{{ item.level.id }}"
+                data-level="{{ item.level.id }}"
+                class="form-select"
+
+                hx-get="{% url 'load_options' %}"
+                hx-target="#config-dynamic"
+                hx-trigger="change"
+                hx-swap="innerHTML"
+                hx-include="closest form"
+                hx-vals='js:{changed_level: event.target.dataset.level}'
+            >
+
+                <option value="">Bitte wählen</option>
+
+                {% for option in item.options %}
+                    <option value="{{ option.id }}"
+                        {% if item.selected and option.id == item.selected.id %}
+                            selected
+                        {% endif %}>
+                        {{ option.name }}
+                    </option>
+                {% endfor %}
+
+            </select>
+
+        </div>
+        {% endfor %}
+
+    </div>
+
+    <!-- ========================= -->
+    <!-- PARAMETER -->
+    <!-- ========================= -->
+    {% if parameters %}
+
+    <hr>
+
+    <div class="section-title">
+        Produktparameter
+    </div>
+
+    {% regroup parameters by level as level_list %}
+
+    {% for level in level_list %}
+    <div class="card mb-2">
+
+        <div class="card-header bg-light">
+            {{ level.grouper.name|default:"Allgemein" }}
+        </div>
+
+        <div class="card-body p-2">
+
+            {% for parameter in level.list %}
+            {% with s=param_state|get_item:parameter.id %}
+
+            <div class="form-line">
+
+                <div class="form-label-left">
+                    {{ parameter.name }}
+                    {% if parameter.unit %}
+                        ({{ parameter.unit }})
+                    {% endif %}
+                </div>
+
+                <div>
+
+                    <!-- ===================== -->
+                    <!-- TEXT / NUMBER -->
+                    <!-- ===================== -->
+                    {% if parameter.field_type == "text" or parameter.field_type == "number" %}
+
+                        <div class="form-inline-group">
+
+                            <input type="text"
+                                   name="param_{{ parameter.id }}"
+                                   value="{{ s.value|default:'' }}"
+                                   class="form-control form-control-sm"
+                                   style="width: 80px;">
+
+                            {% if parameter.has_tolerance %}
+
+                                <input type="text"
+                                       name="param_tol_plus_{{ parameter.id }}"
+                                       value="{{ s.tol_plus|default:'' }}"
+                                       class="form-control form-control-sm"
+                                       placeholder="+"
+                                       style="width: 55px;">
+
+                                <input type="text"
+                                       name="param_tol_minus_{{ parameter.id }}"
+                                       value="{{ s.tol_minus|default:'' }}"
+                                       class="form-control form-control-sm"
+                                       placeholder="-"
+                                       style="width: 55px;">
+
+                            {% endif %}
+
+                        </div>
+
+                    <!-- ===================== -->
+                    <!-- SELECT -->
+                    <!-- ===================== -->
+                    {% elif parameter.field_type == "select" %}
+
+                        <select name="param_{{ parameter.id }}"
+                                class="form-select form-select-sm">
+
+                            <option value="">Bitte wählen</option>
+
+                            {% for opt in parameter.options.all %}
+                                <option value="{{ opt.id }}"
+                                    {% if s.value|stringformat:"s" == opt.id|stringformat:"s" %}
+                                        selected
+                                    {% endif %}>
+                                    {{ opt.name }}
+                                </option>
+                            {% endfor %}
+
+                        </select>
+
+                    <!-- ===================== -->
+                    <!-- MULTISELECT (NEU SCHÖN) -->
+                    <!-- ===================== -->
+                    {% elif parameter.field_type == "multiselect" %}
+
+                        <div class="multi-wrapper">
+
+                            {% for opt in parameter.options.all %}
+
+                            <label class="multi-option">
+
+                                <input type="checkbox"
+                                       name="param_{{ parameter.id }}"
+                                       value="{{ opt.id }}"
+
+                                       {% if s.value and opt.id|stringformat:"s" in s.value %}
+                                           checked
+                                       {% endif %}
+
+                                       hx-get="{% url 'load_options' %}"
+                                       hx-target="#config-dynamic"
+                                       hx-trigger="change"
+                                       hx-swap="innerHTML"
+                                       hx-include="closest form"
+                                >
+
+                                <span class="multi-chip">
+                                    {{ opt.name }}
+                                </span>
+
+                            </label>
+
+                            {% endfor %}
+
+                        </div>
+
+                    {% endif %}
+
+                </div>
+
+            </div>
+
+            {% endwith %}
+            {% endfor %}
+
+        </div>
+    </div>
+    {% endfor %}
+
+    {% endif %}
+
+</div>
+
+
+{% if debug_log %}
+<div class="card mt-3">
+    <div class="card-header bg-dark text-white">
+        Debug – Optionenlogik
+    </div>
+    <div class="card-body">
+        <ul class="mb-0">
+            {% for line in debug_log %}
+                <li style="font-size: 0.85rem;">{{ line }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endif %}

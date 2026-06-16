@@ -1,0 +1,560 @@
+/* ===============================
+   APP LAYOUT
+   =============================== */
+
+body {
+    font-size: 12px;
+}
+
+.card-body {
+    padding: 8px 10px;
+    overflow: hidden;
+}
+
+.section-title {
+    font-size: 12px;
+    margin-top: 6px;
+    margin-bottom: 2px;
+}
+
+
+/* ===============================
+   FORM GRID LAYOUT
+   =============================== */
+
+.form-line {
+    display: grid;
+    grid-template-columns: 170px 1fr;
+    align-items: center;
+    gap: 6px;
+
+    height: 30px;              /* 🔥 FIX statt min-height */
+    margin-bottom: 2px;
+}
+
+.form-line-param {
+    display: grid;
+    grid-template-columns: 180px 1fr;
+    align-items: start;   /* 🔥 nur hier! */
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.form-field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow: hidden;         /* 🔥 verhindert Höhenwachstum */
+}
+
+.form-label-left {
+    font-weight: 500;
+    font-size: 12px;
+}
+
+.form-row-compact {
+    display: grid;
+    grid-template-columns: 160px 1fr;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.form-inline-group {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.form-inline-group select,
+.form-inline-group input {
+    height: 26px;
+}
+
+
+/* ===============================
+   INPUT STYLE
+   =============================== */
+
+input[type="text"],
+input[type="number"],
+textarea,
+.form-select {
+    height: 24px;
+    font-size: 11px;
+    padding: 2px 5px;
+}
+
+
+.form-field > input {
+    width: 140px;
+}
+
+.form-field .badge {
+    font-size: 12px;
+    padding: 4px 8px;
+}
+
+.form-control {
+    border: 1px solid #b5b5b5;
+    box-shadow: none;
+    height: 24px;
+    font-size: 11px;
+    padding: 2px 6px;
+}
+
+
+/* ===============================
+   SELECT STYLE
+   =============================== */
+
+.form-select {
+    height: 26px;              /* 🔥 vereinheitlicht */
+    font-size: 12px;
+    padding: 2px 6px;
+}
+
+
+/* ===============================
+   PARAMETER TABLE
+   =============================== */
+.param-input-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: nowrap;   /* 🔥 GANZ WICHTIG */
+}
+
+.param-input-group input {
+    height: 22px;
+    font-size: 12px;
+    padding: 1px 4px;
+}
+
+.param-input-group input:first-child {
+    width: 75px;
+}
+
+.param-input-group input:nth-child(2),
+.param-input-group input:nth-child(3) {
+    width: 45px;
+}
+
+.param-input-group input:read-only {
+    border: 1px solid #dee2e6;
+}
+
+.parameter-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 6px;
+}
+
+.parameter-table th {
+    text-align: left;
+    font-weight: 600;
+    padding: 4px 6px;
+    border-bottom: 1px solid #ddd;
+}
+
+.parameter-table td {
+    padding: 4px 6px;
+    vertical-align: middle;   /* 🔥 wichtig für Alignment */
+}
+
+
+/* Parameter Inputs */
+
+.parameter-input {
+    width: 90px;
+    height: 26px;             /* 🔥 angleichen */
+}
+
+.parameter-tol {
+    width: 70px;
+    height: 26px;             /* 🔥 angleichen */
+}
+
+
+/* Dropdowns / Textfelder im Parameterbereich */
+
+.parameter-table select,
+.parameter-table textarea {
+    width: 100%;
+}
+
+/* Erste Spalte */
+
+.parameter-table th:first-child,
+.parameter-table td:first-child {
+    width: 180px;
+    padding-left: 0;
+}
+
+.param-diff {
+    font-size: 12px;
+    color: #6c757d;
+    margin-top: 2px;
+}
+/* ===============================
+   TOLERANZ FELDER
+   =============================== */
+
+.parameter-tol-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.tol-plus::before {
+    content: "+";
+    font-weight: 600;
+}
+
+.tol-minus::before {
+    content: "-";
+    font-weight: 600;
+}
+
+
+/* ===============================
+   TABLE GENERIC
+   =============================== */
+
+.table {
+    font-size: 13px;
+}
+
+.table td,
+.table th {
+    padding: 6px 8px;
+}
+
+.table thead th {
+    font-weight: 600;
+}
+
+.table-group td {
+    background: #e9ecef;
+    font-weight: 600;
+    padding: 6px;
+}
+/* ===============================
+   BUTTONS
+   =============================== */
+
+.btn-primary {
+    background-color: #e9ecef;
+    border-color: #ced4da;
+    color: #212529;
+    font-weight: 500;
+}
+
+.btn-primary:hover {
+    background-color: #dee2e6;
+    border-color: #adb5bd;
+    color: #212529;
+}
+
+
+/* ===============================
+   PAGINATION
+   =============================== */
+
+.pagination .page-link {
+    color: #495057;
+    border-color: #ced4da;
+}
+
+.pagination .page-link:hover {
+    background-color: #e9ecef;
+    color: #212529;
+}
+
+.pagination .page-item.active .page-link {
+    background-color: #dee2e6;
+    border-color: #ced4da;
+    color: #212529;
+}
+
+
+/* ===============================
+   HIGHLIGHT UX
+   =============================== */
+
+.status-changed {
+    background-color: #fff3cd;
+}
+
+.status-added {
+    background-color: #d4edda;
+}
+
+.status-customer_only {
+    background-color: #d1ecf1;
+}
+
+.status-same {
+    background-color: transparent;
+}
+
+/* Badge */
+.status-badge {
+    font-size: 0.7rem;
+    padding: 2px 6px;
+    border-radius: 6px;
+    margin-left: 6px;
+}
+
+/* Farben */
+.badge-changed { background: #ffc107; }
+.badge-added { background: #28a745; color: white; }
+.badge-customer_only { background: #17a2b8; color: white; }
+
+/* Pfeil */
+.diff-arrow {
+    margin: 0 6px;
+    font-weight: bold;
+    color: #666;
+}
+
+/* Final Value */
+.final-value {
+    font-weight: bold;
+    color: #000;
+}
+
+.diff-info {
+    font-size: 11px;
+    color: #666;
+    margin-top: 2px;
+}
+
+.workflow-stepper {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 80px;
+}
+
+.circle {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid #999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+}
+
+.label {
+    margin-top: 6px;
+    font-size: 12px;
+    text-align: center;
+}
+
+/* STATES */
+
+.step.done .circle {
+    background-color: #28a745;
+    color: white;
+    border-color: #28a745;
+}
+
+.step.current .circle {
+    color: white;
+    font-weight: bold;
+}
+
+.step.upcoming .circle {
+    background-color: #f1f1f1;
+    color: #aaa;
+}
+
+/* LINE */
+
+.line {
+    flex-grow: 1;
+    height: 2px;
+    background-color: #ccc;
+}
+
+.circle.clickable {
+    cursor: pointer;
+    transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+
+.circle.clickable:hover {
+    transform: scale(1.1);
+    box-shadow: 0 0 6px rgba(0,0,0,0.2);
+}
+
+
+.group-level td {
+    background: #dee2e6;
+    font-weight: 700;
+    padding: 6px;
+}
+
+.card-header {
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.card {
+    border-radius: 6px;
+}
+
+/* ===============================
+   MULTISELECT CHIPS (FINAL)
+   =============================== */
+
+.multi-wrapper {
+    display: flex;
+    flex-wrap: nowrap;       /* 🔥 KEIN Umbruch mehr */
+    gap: 6px;
+    overflow-x: auto;        /* 🔥 scroll statt umbrechen */
+    padding-bottom: 2px;
+}
+
+/* optional: schöner Scroll */
+.multi-wrapper::-webkit-scrollbar {
+    height: 6px;
+}
+
+.multi-wrapper::-webkit-scrollbar-thumb {
+    background: #ccc;
+    border-radius: 3px;
+}
+
+.multi-option {
+    position: relative;
+}
+
+.multi-option input {
+    display: none;   /* 🔥 Checkbox komplett verstecken */
+}
+
+.multi-chip {
+    white-space: nowrap;
+    display: inline-block;
+    padding: 2px 8px;
+    font-size: 11px;
+    border-radius: 10px;
+    border: 1px solid #ccc;
+    background: #f1f1f1;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+/* Hover */
+.multi-chip:hover {
+    background: #e2e6ea;
+}
+
+.multi-option {
+    display: inline-flex;
+    align-items: center;
+}
+
+/* Active (selected) */
+.multi-option input:checked + .multi-chip {
+    background: #0d6efd;
+    color: white;
+    border-color: #0d6efd;
+}
+
+.multi-option input:checked + .multi-chip {
+    order: -1;
+}
+
+/* Readonly Variante (links) */
+.multi-chip.readonly {
+    cursor: default;
+}
+
+.multi-chip.readonly.active {
+    background: #0d6efd;
+    color: white;
+}
+.multi-chip.active {
+    background: #0d6efd;
+    color: white;
+    border-color: #0d6efd;
+}
+
+.compare-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    align-items: stretch;
+}
+
+/* sorgt dafür, dass beide Seiten gleich hoch sind */
+.compare-grid > div {
+    display: flex;
+}
+
+.compare-grid .card {
+    flex: 1;
+}
+
+.param-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+}
+
+/* 🔥 MAGIC: gleiche Höhen erzwingen */
+.compare-grid .param-grid {
+    display: contents;
+}
+
+/* jede Karte bekommt gleiche Höhe */
+.param-card {
+    display: flex;
+    flex-direction: column;
+}
+
+/* sorgt dafür, dass Inhalte nicht auseinanderlaufen */
+.param-card .card-body {
+    flex: 1;
+}
+
+/* ===============================
+   DJANGO FORM FIX (KUNDEN INPUTS)
+   =============================== */
+
+/* alle Django Inputs angleichen */
+.form-field input,
+.form-field select,
+.form-field textarea {
+    height: 26px;
+    font-size: 12px;
+    padding: 2px 6px;
+    border: 1px solid #b5b5b5;
+    border-radius: 4px;
+    width: 180px;
+}
+
+/* Fokus wie im Konfigurator */
+.form-field input:focus,
+.form-field select:focus {
+    border-color: #0d6efd;
+    outline: none;
+}
+
+/* gleiche Schrift wie Rest */
+.form-field input {
+    font-family: inherit;
+}
+

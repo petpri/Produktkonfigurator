@@ -1,0 +1,34 @@
+{% load custom_tags %}
+
+{% for parameter in parameters %}
+{% with existing=existing_params|get_item:parameter.id %}
+
+<div class="mb-3">
+
+<label class="form-label">
+{{ parameter.name }}
+{% if parameter.unit %} ({{ parameter.unit }}) {% endif %}
+</label>
+
+{% if parameter.field_type == "select" %}
+
+<select name="param_{{ parameter.id }}" class="form-select">
+
+<option value="">Bitte wählen</option>
+
+{% for option in parameter_options|get_item:parameter.id %}
+
+<option value="{{ option.id }}">
+{{ option.name }}
+</option>
+
+{% endfor %}
+
+</select>
+
+{% endif %}
+
+</div>
+
+{% endwith %}
+{% endfor %}

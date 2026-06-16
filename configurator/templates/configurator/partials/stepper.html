@@ -1,0 +1,67 @@
+<div id="status-container">
+
+    <div class="workflow-stepper">
+
+        {% for step in stepper %}
+
+            <div class="step {{ step.state }}">
+
+                {% if step.clickable %}
+
+                    <!-- 🔥 BUTTON statt DIV -->
+                    <button
+                        type="button"
+                        class="circle clickable border-0 bg-transparent"
+
+                        hx-post="{% url 'request_status_update' request_obj.id %}"
+                        hx-vals='{"status_id": "{{ step.id }}"}'
+                        hx-target="#status-container"
+                        hx-swap="outerHTML"
+
+                        style="border:2px solid var(--bs-{{ step.color }});"
+                    >
+                        {% if step.state == "done" %}
+                            ✓
+                        {% else %}
+                            ○
+                        {% endif %}
+                    </button>
+
+                {% else %}
+
+                    <div 
+                        class="circle"
+                        style="
+                            border-color: var(--bs-{{ step.color }});
+                            {% if step.state == 'current' %}
+                                background-color: var(--bs-{{ step.color }});
+                                color: white;
+                            {% endif %}
+                        "
+                    >
+                        {% if step.state == "done" %}
+                            ✓
+                        {% elif step.state == "current" %}
+                            ●
+                        {% else %}
+                            ○
+                        {% endif %}
+                    </div>
+
+                {% endif %}
+
+                <div class="label">
+                    {{ step.name }}
+                </div>
+
+            </div>
+
+            {% if not forloop.last %}
+                <div class="line"></div>
+            {% endif %}
+
+        {% endfor %}
+
+    </div>
+
+</div>

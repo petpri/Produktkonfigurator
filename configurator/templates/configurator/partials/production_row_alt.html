@@ -1,0 +1,62 @@
+{% load custom_tags %}
+<div class="card mb-2 p-2">
+
+    <strong>{{ row.row_type.name }}</strong>
+
+    <div class="row mt-2">
+
+        {% for field in row.row_type.fields.all %}
+
+            {% with val=row.value_map|get_item:field.id %}
+
+            <div class="col-md-3 mb-2">
+
+                <label class="small">{{ field.name }}</label>
+
+                <!-- TEXT -->
+                {% if field.field_type == "text" %}
+                    <input type="text"
+                           name="prod_{{ row.id }}_{{ field.id }}"
+                           value="{{ val.value_text|default:'' }}"
+                           class="form-control form-control-sm">
+
+                <!-- NUMBER -->
+                {% elif field.field_type == "number" %}
+                    <input type="text"
+                           name="prod_{{ row.id }}_{{ field.id }}"
+                           value="{{ val.value_number|default:'' }}"
+                           class="form-control form-control-sm">
+
+                <!-- DATE -->
+                {% elif field.field_type == "date" %}
+                    <input type="date"
+                           name="prod_{{ row.id }}_{{ field.id }}"
+                           value="{{ val.value_date|date:'Y-m-d' }}"
+                           class="form-control form-control-sm">
+
+                <!-- DROPDOWN -->
+                {% elif field.field_type == "dropdown" %}
+                    <select name="prod_{{ row.id }}_{{ field.id }}"
+                            class="form-control form-control-sm">
+
+                        <option value="">-- bitte wählen --</option>
+
+                        {% for opt in field.options %}
+                            <option value="{{ opt }}"
+                                {% if val and val.value_text == opt %}selected{% endif %}>
+                                {{ opt }}
+                            </option>
+                        {% endfor %}
+
+                    </select>
+                {% endif %}
+
+            </div>
+
+            {% endwith %}
+
+        {% endfor %}
+
+    </div>
+
+</div>

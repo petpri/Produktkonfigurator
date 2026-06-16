@@ -1,0 +1,43 @@
+<h6>Konfiguration</h6>
+
+<table class="table table-sm">
+
+<tr>
+<th>Option</th>
+<th>Kunde</th>
+<th>Technik</th>
+</tr>
+
+{% for row in config_rows %}
+
+<tr class="{% if row.customer.id != row.technician.id %}table-warning{% endif %}">
+
+<td>{{ row.level.name }}</td>
+
+<td>{{ row.customer.name }}</td>
+
+<td>{{ row.technician.name }}</td>
+
+</tr>
+
+{% endfor %}
+
+</table>
+
+<div class="mt-3">
+
+<form method="post" action="{% url 'customer_accept' request_obj.id %}">
+{% csrf_token %}
+<button class="btn btn-success">
+Änderungen akzeptieren
+</button>
+</form>
+
+<form method="post" action="{% url 'customer_reject' request_obj.id %}">
+{% csrf_token %}
+<button class="btn btn-danger">
+Änderungen ablehnen
+</button>
+</form>
+
+</div>

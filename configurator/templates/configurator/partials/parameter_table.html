@@ -1,0 +1,248 @@
+<table class="parameter-table">
+
+    <thead>
+        <tr>
+            <th>Parameter</th>
+            <th>Wert / Information</th>
+            <th>+Tol</th>
+            <th>-Tol</th>
+        </tr>
+    </thead>
+
+    <tbody>
+
+    {# 🔥 Vereinheitlichung: items kann rows ODER parameters sein #}
+    {% regroup items by parameter.field_type as level_list %}
+
+    {% for level in level_list %}
+
+        <!-- 🔹 GROUP HEADER -->
+        <tr class="group-level">
+            <td colspan="4">
+                {{ level.grouper|capfirst }}
+            </td>
+        </tr>
+
+        {% for item in level.list %}
+
+        {# 🔥 UNIFIED ACCESS #}
+        {% if item.parameter %}
+            {% with param=item.parameter row=item %}
+        {% else %}
+            {% with param=item row=None %}
+        {% endif %}
+
+        <tr class="status-{{ row.status|default:'' }}">
+
+            <!-- NAME -->
+            <td>
+                {{ param.name }}
+                {% if param.unit %}
+                    ({{ param.unit }})
+                {% endif %}
+            </td>
+
+            <!-- VALUE -->
+            <td style="width: 100%; vertical-align: middle;">
+
+                {# ======================= #}
+                {# 🔴 CONFIG (INPUT) #}
+                {# ======================= #}
+                {% if mode == "edit" %}
+
+                    {% with s=param_state|get_item:param.id %}
+
+                        {% if param.field_type == "multiselect" %}
+
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+
+                                {% for opt in param.options.all %}
+
+                                    <label style="cursor: pointer;">
+
+                                        <input
+                                            type="checkbox"
+                                            name="param_{{ param.id }}"
+                                            value="{{ opt.id }}"
+                                            style="display: none;"
+
+                                            {% if s.value and opt.id|stringformat:"s" in s.value %}
+                                                checked
+                                            {% endif %}
+
+                                            hx-get="{% url 'load_options' %}"
+                                            hx-target="#config-dynamic"
+                                            hx-trigger="change"
+                                            hx-swap="innerHTML"
+                                            hx-include="closest form"
+                                        >
+
+                                        <span class="multi-chip
+                                            {% if s.value and opt.id|stringformat:'s' in s.value %}
+                                                bg-primary
+                                            {% else %}
+                                                bg-secondary
+                                            {% endif %}">
+                                            {{ opt.name }}
+                                        </span>
+
+                                    </label>
+
+                                {% endfor %}
+
+                            </div>
+
+                        {% elif param.field_type == "select" %}
+
+                            <select
+                                name="param_{{ param.id }}"
+                                class="form-select form-select-sm"
+                            >
+                                <option value="">Bitte wählen</option>
+
+                                {% for opt in param.options.all %}
+                                    <option
+                                        value="{{ opt.id }}"
+                                        {% if s.value|stringformat:"s" == opt.id|stringformat:"s" %}
+                                            selected
+                                        {% endif %}
+                                    >
+                                        {{ opt.name }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+
+                        {% else %}
+
+                            <div class="d-flex gap-2">
+
+                                <input
+                                    type="text"
+                                    name="param_{{ param.id }}"
+                                    class="form-control form-control-sm"
+                                    value="{{ s.value|default:'' }}"
+                                    style="width: 100px;"
+                                >
+
+                                {% if param.has_tolerance %}
+
+                                    <input
+                                        type="text"
+                                        name="param_tol_plus_{{ param.id }}"
+                                        class="form-control form-control-sm"
+                                        placeholder="+"
+                                        value="{{ s.tol_plus|default:'' }}"
+                                        style="width: 70px;"
+                                    >
+
+                                    <input
+                                        type="text"
+                                        name="param_tol_minus_{{ param.id }}"
+                                        class="form-control form-control-sm"
+                                        placeholder="-"
+                                        value="{{ s.tol_minus|default:'' }}"
+                                        style="width: 70px;"
+                                    >
+
+                                {% endif %}
+
+                            </div>
+
+                        {% endif %}
+
+                    {% endwith %}
+
+                {# ======================= #}
+                {# 🔵 REVIEW (READONLY) #}
+                {# ======================= #}
+                {% else %}
+
+                    {% if param.field_type == "multiselect" %}
+
+                        <div class="form-control d-flex flex-wrap gap-2 align-items-center" style="background:#f8f9fa; min-height:38px;">
+                            {% if row.customer and row.customer.options.all %}
+                                {% for opt in row.customer.options.all %}
+                                    <span class="multi-chip bg-secondary">{{ opt.name }}</span>
+                                {% endfor %}
+                            {% else %}
+                                –
+                            {% endif %}
+                        </div>
+
+                        {% if row.status == "changed" and row.technician %}
+                        <div class="param-diff">
+                            →
+                            {% for opt in row.technician.options.all %}
+                                <span class="multi-chip bg-primary">{{ opt.name }}</span>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+
+                    {% elif param.field_type == "select" %}
+
+                        <select class="form-control form-control-sm" disabled>
+                            {% for opt in param.options.all %}
+                                <option
+                                    {% if row.customer and opt.id == row.customer.option_id %}selected{% endif %}
+                                >
+                                    {{ opt.name }}
+                                </option>
+                            {% endfor %}
+                        </select>
+
+                        {% if row.status == "changed" and row.technician %}
+                        <div class="param-diff">
+                            → {{ row.technician.option.name }}
+                        </div>
+                        {% endif %}
+
+                    {% else %}
+
+                        <input type="text"
+                            class="form-control form-control-sm"
+                            value="{% if row.customer %}{{ row.customer.value_number|default:row.customer.value_text }}{% endif %}"
+                            readonly>
+
+                        {% if row.status == "changed" and row.technician %}
+                        <div class="param-diff">
+                            → {{ row.technician.value_number|default:row.technician.value_text }}
+                        </div>
+                        {% endif %}
+
+                    {% endif %}
+
+                {% endif %}
+
+            </td>
+
+            <!-- +TOL -->
+            <td>
+                {% if mode != "edit" and param.field_type != "multiselect" %}
+                    <input type="text"
+                        class="form-control form-control-sm"
+                        value="{{ row.customer.tol_plus }}"
+                        readonly>
+                {% endif %}
+            </td>
+
+            <!-- -TOL -->
+            <td>
+                {% if mode != "edit" and param.field_type != "multiselect" %}
+                    <input type="text"
+                        class="form-control form-control-sm"
+                        value="{{ row.customer.tol_minus }}"
+                        readonly>
+                {% endif %}
+            </td>
+
+        </tr>
+
+        {% endwith %}
+
+        {% endfor %}
+
+    {% endfor %}
+
+    </tbody>
+
+</table>

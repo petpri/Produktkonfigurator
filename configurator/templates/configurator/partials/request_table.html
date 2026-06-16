@@ -1,0 +1,192 @@
+<table class="table table-sm table-hover align-middle">
+
+    <thead class="table-light">
+
+    <tr>
+    <th>Status</th>   
+    <th>Öffnen</th>
+    <a
+    hx-get="{% url 'request_list' %}?sort={% if sort == 'id' %}-id{% else %}id{% endif %}"
+    hx-target="#request-table"
+    hx-include="[name='customer'],[name='project'],[name='status']">
+
+    ID
+
+    {% if sort == "id" %} ▲
+    {% elif sort == "-id" %} ▼
+    {% endif %}
+
+    </a>
+    </th>
+
+
+    <th>
+    <a
+    hx-get="{% url 'request_list' %}?sort={% if sort == 'customer_name' %}-customer_name{% else %}customer_name{% endif %}"
+    hx-target="#request-table"
+    hx-include="[name='customer'],[name='project'],[name='status']">
+
+    Kunde
+
+    {% if sort == "customer_name" %} ▲
+    {% elif sort == "-customer_name" %} ▼
+    {% endif %}
+
+    </a>
+    </th>
+
+
+    <th>
+    <a
+    hx-get="{% url 'request_list' %}?sort={% if sort == 'customer_project' %}-customer_project{% else %}customer_project{% endif %}"
+    hx-target="#request-table"
+    hx-include="[name='customer'],[name='project'],[name='status']">
+
+    Projekt
+
+    {% if sort == "customer_project" %} ▲
+    {% elif sort == "-customer_project" %} ▼
+    {% endif %}
+
+    </a>
+    </th>
+
+
+    <th>
+    <a
+    hx-get="{% url 'request_list' %}?sort={% if sort == 'processor' %}-processor{% else %}processor{% endif %}"
+    hx-target="#request-table"
+    hx-include="[name='customer'],[name='project'],[name='status']">
+
+    Bearbeiter
+
+    {% if sort == "processor" %} ▲
+    {% elif sort == "-processor" %} ▼
+    {% endif %}
+
+    </a>
+    </th>
+
+
+    <th>
+    <a
+    hx-get="{% url 'request_list' %}?sort={% if sort == 'created_at' %}-created_at{% else %}created_at{% endif %}"
+    hx-target="#request-table"
+    hx-include="[name='customer'],[name='project'],[name='status']">
+
+    Erstellt
+
+    {% if sort == "created_at" %} ▲
+    {% elif sort == "-created_at" %} ▼
+    {% endif %}
+
+    </a>
+    </th>
+
+    </tr>
+
+    </thead>
+    <tbody>
+
+        {% for request in page_obj %}
+
+        <tr>
+            <td>
+
+               {% include "configurator/partials/request_status.html" %} 
+
+            </td>
+           
+            <td>
+                <a
+                    href="{% url 'request_open' request.pk %}"
+                    class="btn btn-sm btn-primary">
+                    ✏️
+                </a>
+            </td>
+            
+            
+            <td>{{ request.id }}</td>
+            <td>{{ request.customer_name }}</td>
+            <td>{{ request.customer_project }}</td>
+            <td>{{ request.processor }}</td>
+            <td>{{ request.created_at|date:"d.m.Y H:i" }}</td>
+
+        </tr>
+
+        {% empty %}
+
+        <tr>
+            <td colspan="6" class="text-center text-muted">
+                Keine Einträge vorhanden
+            </td>
+        </tr>
+
+        {% endfor %}
+
+    </tbody>
+
+</table>
+
+
+<!-- Pagination -->
+
+<div class="d-flex justify-content-center mt-3">
+
+<nav>
+
+<ul class="pagination pagination-sm">
+
+{% if page_obj.has_previous %}
+
+<li class="page-item">
+<a
+class="page-link"
+hx-get="{% url 'request_list' %}?page={{ page_obj.previous_page_number }}"
+hx-target="#request-table"
+hx-include="[name='customer'],[name='project'],[name='status']">
+«
+</a>
+</li>
+
+{% endif %}
+
+
+{% for num in page_obj.paginator.page_range %}
+
+<li class="page-item {% if page_obj.number == num %}active{% endif %}">
+
+<a
+class="page-link"
+hx-get="{% url 'request_list' %}?page={{ num }}"
+hx-target="#request-table"
+hx-include="[name='customer'],[name='project'],[name='status']">
+
+{{ num }}
+
+</a>
+
+</li>
+
+{% endfor %}
+
+
+{% if page_obj.has_next %}
+
+<li class="page-item">
+<a
+class="page-link"
+hx-get="{% url 'request_list' %}?page={{ page_obj.next_page_number }}"
+hx-target="#request-table"
+hx-include="[name='customer'],[name='project'],[name='status']">
+»
+</a>
+</li>
+
+{% endif %}
+
+</ul>
+
+</nav>
+
+</div>

@@ -1,0 +1,17 @@
+<div id="status-container-{{ request.id }}">
+
+    <span
+        class="badge bg-{% if request.status %}{{ request.status.color }}{% else %}secondary{% endif %}"
+        hx-get="{% url 'request_status_dropdown' request.pk %}"
+        hx-target="#status-container-{{ request.id }}"
+        hx-swap="outerHTML"
+        style="cursor:pointer;"
+    >
+        {% if request.status %}
+            {{ request.status.name }}
+        {% else %}
+            angelegt
+        {% endif %}
+    </span>
+
+</div>

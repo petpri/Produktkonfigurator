@@ -1,0 +1,20 @@
+<div id="status-container-{{ request.id }}">
+
+    <select 
+        name="status"
+        class="form-select form-select-sm"
+        hx-post="{% url 'request_status_update' request.pk %}"
+        hx-trigger="change"
+        hx-target="closest #status-container-{{ request.id }}"
+        hx-swap="outerHTML"
+    >
+        {% for status in allowed_statuses %}
+            <option value="{{ status.id }}"
+                {% if status.id == request.status.id %}selected{% endif %}
+            >
+                {{ status.name }}
+            </option>
+        {% endfor %}
+    </select>
+
+</div>
